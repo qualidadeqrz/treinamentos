@@ -1201,6 +1201,14 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
 .acomp-head .hours-head__title { margin-bottom: 0; }
 .acomp-head__acoes { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
 .acomp-head__acoes .btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Revisão da planilha: textos à esquerda e quebrando a linha; números à direita. */
+.acomp-imp-stats { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+.acomp-imp-tabela th, .acomp-imp-tabela td { text-align: left; white-space: normal; vertical-align: top; }
+.acomp-imp-tabela td.is-num { text-align: right; }
+.acomp-imp-tabela tbody th { white-space: nowrap; }
+/* Botões da planilha (app_acompanhamento_planilha): grupo separado dos de cadastro. */
+.acomp-head__planilha { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.acomp-head__planilha:not(:empty) { padding-right: var(--space-2); border-right: 1px solid var(--border); }
 .acomp-toolbar .inline-select select { min-width: 150px; }
 .acomp-toolbar__busca { flex: 1 1 240px; max-width: 360px; }
 .acomp-mes { display: inline-flex; align-items: center; gap: var(--space-1); }
@@ -1857,6 +1865,8 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
       <header class="hours-head acomp-head">
         <h2 class="hours-head__title">Acompanhamento normativas</h2>
         <div class="acomp-head__acoes">
+          <!-- Baixar planilha, Baixar modelo e Importar planilha (app_acompanhamento_planilha). -->
+          <div class="acomp-head__planilha" id="acompPlanilhaAcoes"></div>
           <button type="button" class="btn btn--secondary btn--sm" id="btnAcompNa" data-action="acomp-na" hidden>Não aplicáveis</button>
           <button type="button" class="btn btn--secondary btn--sm" id="btnAcompNormativa" data-action="acomp-normativa" hidden>Nova normativa</button>
           <button type="button" class="btn btn--primary btn--sm" id="btnAcompNovoFunc" data-action="acomp-novo-func" hidden>
@@ -2396,6 +2406,23 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
     <footer class="modal__footer">
       <button type="button" class="btn btn--ghost" data-action="fechar-modal">Cancelar</button>
       <button type="button" class="btn btn--primary" id="btnAcompNaSalvar" data-action="acomp-na-salvar" disabled>Salvar</button>
+    </footer>
+  </div>
+</dialog>
+
+<dialog class="modal modal--wide" id="dlgAcompImportacao" aria-labelledby="dlgAcompImportacaoTitulo" data-confirmar-fechamento>
+  <div class="modal__box">
+    <header class="modal__header">
+      <h2 class="modal__title" id="dlgAcompImportacaoTitulo">Revisar planilha</h2>
+      <button type="button" class="modal__close" data-action="fechar-modal" aria-label="Fechar"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </header>
+    <div class="modal__body">
+      <div id="alertaAcompImportacao"></div>
+      <div id="acompImportacaoConteudo"></div>
+    </div>
+    <footer class="modal__footer">
+      <button type="button" class="btn btn--ghost" data-action="fechar-modal">Cancelar</button>
+      <button type="button" class="btn btn--primary" id="btnAcompImportar" data-action="acomp-confirmar-importacao">Gravar planilha</button>
     </footer>
   </div>
 </dialog>
@@ -11367,6 +11394,7 @@ function renderFiltrosAcomp() {
   $('btnAcompNovoFunc').hidden = !podeEditarAcompanhamento() || !acomp.dados;
   $('btnAcompNa').hidden = !podeConfigurarAcompanhamento() || !acomp.dados;
   $('btnAcompNormativa').hidden = !podeConfigurarAcompanhamento() || !acomp.dados;
+  renderPlanilhaAcoesAcomp();
 }
 
 function renderBarraAcomp(celulas) {
@@ -11882,6 +11910,396 @@ on('submit', '#formAcompNormativa', async () => {
 
 <script>
 // ============================================================
+// app_acompanhamento_planilha — Acompanhamento normativas por planilha:
+// importação (revisão e gravação), modelo para baixar e download do que está
+// gravado no mês, em todas as unidades do alcance da pessoa.
+// O navegador só lê o arquivo e acha as colunas pelo nome; quem decide o
+// que entra é o servidor (AcompanhamentoPlanilha.gs), na revisão e de novo
+// na gravação. Só vão ao servidor as colunas do modelo e as que têm nome de
+// normativa: código, CPF, horas e outras colunas a mais nem saem do
+// navegador.
+// Usa a mesma biblioteca e as mesmas funções de leitura da importação do
+// calendário (app_calendar_import).
+// ============================================================
+
+const PLANILHA_ACOMP = Object.freeze({
+  // Mesmo limite de ACOMPANHAMENTO.IMPORTACAO_MAXIMO_LINHAS (Config.gs).
+  MAXIMO_LINHAS: 3000,
+  TAMANHO_MAXIMO_MB: 5,
+  // Aba lida quando o arquivo tem mais de uma (sem diferenciar maiúsculas e acentos).
+  ABA: 'acompanhamento',
+  ARQUIVO_MODELO: 'modelo_acompanhamento_normativas.xlsx',
+  // Linhas olhadas à procura do cabeçalho (a planilha antiga tem um título em cima).
+  LINHAS_ATE_CABECALHO: 30,
+  // Linhas citadas por aviso na revisão (o resto vira "e mais N").
+  LINHAS_POR_AVISO: 30
+});
+
+// Colunas fixas do modelo, nesta ordem; depois delas, uma por normativa. No
+// arquivo, a ordem não importa e o nome é comparado sem diferenciar
+// maiúsculas, acentos e espaços (chaves: os nomes aceitos de cada coluna).
+const COLUNAS_FIXAS_ACOMP = [
+  { nome: 'lojaId', chaves: ['lojaid', 'idloja'], obrigatoria: 'Sim',
+    orientacao: 'Número da unidade (lista na aba "unidades"). Sem esta coluna no arquivo, todas as linhas vão para a unidade aberta na tela. Só entram unidades do seu alcance.' },
+  { nome: 'unidade', chaves: ['unidade'], obrigatoria: 'Não', consulta: true,
+    orientacao: 'Só para consulta (nome da unidade): a importação ignora esta coluna.' },
+  { nome: 'setor', chaves: ['setor'], obrigatoria: 'Sim',
+    orientacao: 'Nome do setor como na aba "listas" (aceita "2 - FRIOS"). Pode ficar em branco quando a planilha usa linhas de setor, como a antiga: uma linha só com o nome do setor vale para os funcionários de baixo.' },
+  { nome: 'nome', chaves: ['nome', 'nomecompleto'], obrigatoria: 'Sim',
+    orientacao: 'Nome completo, do jeito que estiver escrito. Identifica o funcionário: mesma unidade e mesmo nome (sem diferenciar maiúsculas e acentos) atualiza o cadastro que já existe; nome novo cadastra um funcionário.' },
+  { nome: 'cargo', chaves: ['cargo', 'funcao'], obrigatoria: 'Sim',
+    orientacao: 'Do jeito que estiver escrito. Cargo novo passa a ser sugerido em todas as unidades.' },
+  { nome: 'admissao', chaves: ['admissao', 'dataadmissao', 'datadeadmissao'], obrigatoria: 'Não',
+    orientacao: 'DD/MM/AAAA. Em branco ou em outro formato, fica como está.' },
+  { nome: 'situacao', chaves: ['situacao'], obrigatoria: 'Não',
+    orientacao: 'ATIVO ou DESATIVADO. Em branco: funcionário novo entra ativo e o já cadastrado fica como está. Códigos numéricos da folha (1, 9...) são ignorados.' }
+];
+const VALORES_NORMATIVA_ACOMP = 'REALIZADO, PENDENTE, FÉRIAS, INDISPONÍVEL, INSS, SUSPENSO ou N/A';
+
+// Revisão em andamento: o que foi lido do arquivo e a análise do servidor.
+const impAcomp = { mes: '', lojaId: '', nomeArquivo: '', aba: '', planilha: null, ignoradasNoArquivo: [], analise: null };
+let etapaPlanilhaAcomp = '';
+
+// ── BOTÕES ──────────────────────────────────────────────────
+// Chamada por renderFiltrosAcomp (app_acompanhamento).
+function renderPlanilhaAcoesAcomp() {
+  const area = $('acompPlanilhaAcoes');
+  if (!area) return;
+  if (!acomp.dados) return definirHtml(area, '');
+  const editar = podeEditarAcompanhamento();
+  definirHtml(area, `
+    <button type="button" class="btn btn--ghost btn--sm" data-action="acomp-baixar-planilha"
+      title="O que está gravado em ${esc(rotuloMes(acomp.mes).toLowerCase())}, em todas as unidades do seu alcance, no formato do modelo">${icone('download')}Baixar planilha</button>
+    ${editar ? `<button type="button" class="btn btn--ghost btn--sm" data-action="acomp-baixar-modelo" title="Planilha vazia com as colunas certas, as orientações e a lista de unidades">${icone('file')}Baixar modelo</button>
+    ${htmlBotaoImportarAcomp()}` : ''}`);
+}
+
+function htmlBotaoImportarAcomp() {
+  if (etapaPlanilhaAcomp) {
+    return `<span class="btn btn--ghost btn--sm cal-file is-loading" data-acomp-importar role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>${esc(etapaPlanilhaAcomp)}</span>`;
+  }
+  return `<label class="btn btn--ghost btn--sm cal-file" data-acomp-importar title="Excel, CSV ou ODS no formato do modelo. As marcações vão para ${esc(rotuloMes(acomp.mes).toLowerCase())}">${icone('upload')}Importar planilha
+    <input type="file" class="sr-only" data-acomp-arquivo accept="${ACCEPT_IMPORTACAO_CALENDARIO}">
+  </label>`;
+}
+
+function marcarEtapaPlanilhaAcomp(etapa) {
+  etapaPlanilhaAcomp = etapa;
+  const botao = document.querySelector('[data-acomp-importar]');
+  if (botao) botao.outerHTML = htmlBotaoImportarAcomp();
+}
+
+// ── LEITURA DO ARQUIVO ──────────────────────────────────────
+function abaDoAcompanhamento(livro) {
+  const nomes = livro.SheetNames;
+  if (nomes.length === 1) return nomes[0];
+  const aba = nomes.find(nome => chaveColunaImportacao(nome) === PLANILHA_ACOMP.ABA);
+  if (!aba) {
+    throw new Error(`O arquivo tem ${nomes.length} abas e nenhuma se chama "acompanhamento". Renomeie a aba dos funcionários para "acompanhamento" (ou deixe só ela no arquivo).`);
+  }
+  return aba;
+}
+
+const textoCelulaAcomp = valor => String(valor === null || valor === undefined ? '' : valor).trim();
+
+// Admissão do Excel chega como número de série: vira DD/MM/AAAA.
+function valorCelulaAcomp(XLSX, campo, valor) {
+  if (campo === 'admissao' && typeof valor === 'number') {
+    const d = XLSX.SSF.parse_date_code(valor);
+    if (d) return dois(d.d) + '/' + dois(d.m) + '/' + d.y;
+  }
+  return textoCelulaAcomp(valor);
+}
+
+// Devolve { aba, planilha, ignoradas }: planilha no formato que o servidor
+// espera (ver AcompanhamentoPlanilha.gs) e as colunas que ficaram de fora.
+async function lerPlanilhaAcomp(arquivo) {
+  const ext = extensaoDoArquivo(arquivo);
+  if (!EXTENSOES_IMPORTACAO_CALENDARIO.includes(ext)) throw new Error('Formato não aceito. Use Excel (.xlsx, .xls), ODS ou CSV.');
+  if (arquivo.size > PLANILHA_ACOMP.TAMANHO_MAXIMO_MB * 1024 * 1024) {
+    throw new Error(`O arquivo passa de ${PLANILHA_ACOMP.TAMANHO_MAXIMO_MB} MB. Confira se é a planilha certa.`);
+  }
+  const XLSX = await carregarSheetJS();
+  const buffer = await arquivo.arrayBuffer();
+  const livro = ['csv', 'txt'].includes(ext)
+    ? XLSX.read(textoDoArquivo(buffer), { type: 'string', raw: true })
+    : XLSX.read(buffer, { type: 'array' });
+  const aba = abaDoAcompanhamento(livro);
+  const folha = livro.Sheets[aba];
+  if (!folha || !folha['!ref']) throw new Error(`A aba "${aba}" está vazia.`);
+  const inicio = XLSX.utils.decode_range(folha['!ref']).s;
+  const matriz = XLSX.utils.sheet_to_json(folha, { header: 1, raw: true, defval: '', blankrows: true });
+
+  // Cabeçalho: a primeira linha com a coluna do nome.
+  const chavesNome = COLUNAS_FIXAS_ACOMP.find(c => c.nome === 'nome').chaves;
+  const indiceCabecalho = matriz.slice(0, PLANILHA_ACOMP.LINHAS_ATE_CABECALHO)
+    .findIndex(linha => linha.some(titulo => chavesNome.includes(chaveColunaImportacao(titulo))));
+  if (indiceCabecalho < 0) {
+    throw new Error(`Não achei o cabeçalho na aba "${aba}": falta a coluna "nome". Os nomes das colunas precisam ser iguais aos do modelo ("Baixar modelo").`);
+  }
+
+  // Colunas: as fixas pelo nome; as outras, se o título é de uma normativa
+  // (também as desativadas: o servidor explica por que fica de fora).
+  const porChave = new Map();
+  COLUNAS_FIXAS_ACOMP.forEach(c => c.chaves.forEach(chave => porChave.set(chave, c.nome)));
+  const normativas = new Set(((acomp.dados && acomp.dados.nomesNormativas) || []).map(chaveColunaImportacao));
+  const mapa = {};
+  const colunasNormativa = [];
+  const ignoradas = [];
+  matriz[indiceCabecalho].forEach((titulo, indice) => {
+    const texto = textoCelulaAcomp(titulo);
+    const chave = chaveColunaImportacao(texto);
+    if (!chave) return;
+    const fixa = porChave.get(chave);
+    if (fixa && !(fixa in mapa)) mapa[fixa] = indice;
+    else if (fixa) ignoradas.push({ titulo: texto, motivo: 'coluna repetida' });
+    else if (normativas.has(chave)) colunasNormativa.push({ titulo: texto, indice });
+    else ignoradas.push({ titulo: texto, motivo: 'não é uma coluna do modelo nem uma normativa cadastrada (não foi enviada)' });
+  });
+  if (!('cargo' in mapa)) throw new Error('Falta a coluna "cargo" no cabeçalho. Os nomes das colunas precisam ser iguais aos do modelo ("Baixar modelo").');
+  const indicesNormativa = new Set(colunasNormativa.map(c => c.indice));
+
+  const linhas = [];
+  for (let i = indiceCabecalho + 1; i < matriz.length; i++) {
+    const valores = matriz[i];
+    const campo = nome => (mapa[nome] === undefined ? '' : valorCelulaAcomp(XLSX, nome, valores[mapa[nome]]));
+    const numero = inicio.r + i + 1;
+    const nome = campo('nome');
+    const cargo = campo('cargo');
+    if (!nome && !cargo) {
+      // Sem nome e sem cargo: linha de setor (uma célula só, fora das
+      // normativas, como "2 - FRIOS") ou linha vazia do modelo antigo.
+      const preenchidas = valores.map((v, j) => [j, textoCelulaAcomp(v)]).filter(([, v]) => v);
+      if (preenchidas.length === 1 && !indicesNormativa.has(preenchidas[0][0])) linhas.push({ numero, cabecalhoSetor: preenchidas[0][1] });
+      continue;
+    }
+    linhas.push({
+      numero, lojaId: campo('lojaId'), setor: campo('setor'), nome, cargo, admissao: campo('admissao'), situacao: campo('situacao'),
+      marcas: colunasNormativa.map(c => textoCelulaAcomp(valores[c.indice]))
+    });
+  }
+  return {
+    aba: livro.SheetNames.length > 1 ? aba : '',
+    ignoradas,
+    planilha: { temColunaLoja: 'lojaId' in mapa, lojaPadrao: acomp.lojaId, colunas: colunasNormativa.map(c => c.titulo), linhas }
+  };
+}
+
+on('change', '[data-acomp-arquivo]', async campo => {
+  const arquivo = campo.files && campo.files[0];
+  // Escolher o mesmo arquivo de novo (depois de corrigi-lo) dispara outra leitura.
+  campo.value = '';
+  if (!arquivo || etapaPlanilhaAcomp || !acomp.dados) return;
+  if (temPendenciasAcomp()) return toast(`Salve ou descarte antes de importar: ${textoPendentesAcomp()}.`, 'error');
+  const sessao = state.sessao;
+  const mes = acomp.mes;
+  const lojaId = acomp.lojaId;
+  marcarEtapaPlanilhaAcomp('Lendo planilha…');
+  try {
+    // Deixa o navegador mostrar o spinner antes da leitura, que trava a tela.
+    await proximoQuadro();
+    const lido = await lerPlanilhaAcomp(arquivo);
+    const funcionarios = lido.planilha.linhas.filter(l => l.cabecalhoSetor === undefined).length;
+    if (!funcionarios) throw new Error('Nenhum funcionário abaixo do cabeçalho (linhas sem nome e sem cargo não contam).');
+    if (lido.planilha.linhas.length > PLANILHA_ACOMP.MAXIMO_LINHAS) {
+      throw new Error(`A planilha tem ${lido.planilha.linhas.length} linhas; o máximo por importação é ${PLANILHA_ACOMP.MAXIMO_LINHAS}. Divida o arquivo.`);
+    }
+    marcarEtapaPlanilhaAcomp(`Conferindo ${plural(funcionarios, 'linha', 'linhas')}…`);
+    const analise = await apiOk('previsualizarPlanilhaAcomp', state.usuario.login, state.senha, mes, lido.planilha);
+    if (sessao !== state.sessao) return;
+    Object.assign(impAcomp, { mes, lojaId, nomeArquivo: arquivo.name, aba: lido.aba, planilha: lido.planilha, ignoradasNoArquivo: lido.ignoradas, analise });
+    abrirRevisaoPlanilhaAcomp();
+  } catch (erro) {
+    if (sessao === state.sessao) toast(erro.message, 'error');
+  } finally {
+    marcarEtapaPlanilhaAcomp('');
+  }
+});
+
+// ── REVISÃO ─────────────────────────────────────────────────
+const temAlgoParaGravarAcomp = a => a.novos + a.atualizados + a.marcacoes + a.naMarcar.length + a.naTirar.length > 0;
+
+function htmlTabelaPlanilhaAcomp(titulo, cabecalho, linhas, { aberta = false, dica = '' } = {}) {
+  if (!linhas.length) return '';
+  return `
+    <details class="cal-import-details" ${aberta ? 'open' : ''}>
+      <summary>${esc(titulo)} (${linhas.length})</summary>
+      ${dica ? `<p class="hint">${esc(dica)}</p>` : ''}
+      <div class="hours-table-wrap">
+        <table class="hours-table acomp-imp-tabela">
+          <thead><tr>${cabecalho.map(c => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead>
+          <tbody>${linhas.map(celulas => `<tr>${celulas.map((c, i) => (i
+            ? `<td${typeof c === 'number' ? ' class="is-num"' : ''}>${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join('')}</tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </details>`;
+}
+
+function textoLinhasAcomp(numeros) {
+  const mostradas = numeros.slice(0, PLANILHA_ACOMP.LINHAS_POR_AVISO).join(', ');
+  const resto = numeros.length - PLANILHA_ACOMP.LINHAS_POR_AVISO;
+  return resto > 0 ? `${mostradas} e mais ${resto}` : mostradas;
+}
+
+function htmlRevisaoPlanilhaAcomp() {
+  const a = impAcomp.analise;
+  const numero = (rotulo, valor, classe = '') => `<div class="cal-import-stat ${classe}"><span>${esc(rotulo)}</span><strong>${esc(valor)}</strong></div>`;
+  const loja = lojaPorId(impAcomp.lojaId);
+  const semColunaLoja = impAcomp.planilha.temColunaLoja ? '' :
+    ` O arquivo não tem a coluna lojaId: todos vão para <strong>${esc(loja ? rotuloLoja(loja) : impAcomp.lojaId)}</strong>.`;
+  const porStatus = STATUS_ACOMP.filter(s => a.porStatus[s.valor]).map(s => `${a.porStatus[s.valor]} ${s.rotulo.toLowerCase()}`).join(', ');
+  const situacoes = [a.desativados ? plural(a.desativados, 'desativação', 'desativações') : '', a.reativados ? plural(a.reativados, 'reativação', 'reativações') : '']
+    .filter(Boolean).join(' e ');
+  const ignoradas = impAcomp.ignoradasNoArquivo.concat(a.colunasIgnoradas);
+  const textoNa = x => [x.unidade, x.setor, x.normativa];
+  return `
+    <p class="modal__lead">Arquivo <strong>${esc(impAcomp.nomeArquivo)}</strong>${impAcomp.aba ? ` (aba ${esc(impAcomp.aba)})` : ''}, marcações de
+      <strong>${esc(rotuloMes(impAcomp.mes).toLowerCase())}</strong>. Nada foi gravado ainda.${semColunaLoja}</p>
+    <div class="cal-import-stats acomp-imp-stats">
+      ${numero('Funcionários', a.funcionarios)}
+      ${numero('Novos', a.novos, a.novos ? 'is-ok' : '')}
+      ${numero('Alterados', a.atualizados)}
+      ${numero('Marcações', a.marcacoes, a.marcacoes ? 'is-ok' : '')}
+      ${numero('Sem mudança', a.semMudanca)}
+      ${numero('Descartadas', a.descartadas.length, a.descartadas.length ? 'is-bad' : '')}
+    </div>
+    <p class="hint">Funcionários: linhas válidas do arquivo. Novos e alterados: cadastros que serão criados ou mudados. Marcações: células que mudam o status do mês;
+      as que já estão iguais contam em "sem mudança". Descartadas: linhas que não entram (motivo abaixo).
+      ${porStatus ? `Marcações: ${esc(porStatus)}.` : ''} ${situacoes ? `Inclui ${esc(situacoes)}.` : ''}
+      ${a.naMarcar.length || a.naTirar.length ? `N/A: ${a.naMarcar.length} a marcar e ${a.naTirar.length} a tirar.` : ''}</p>
+    ${a.porLoja.length > 1 ? htmlTabelaPlanilhaAcomp('Por unidade', ['Unidade', 'Funcionários', 'Novos', 'Alterados', 'Marcações'],
+      a.porLoja.map(l => [l.lojaId + ' - ' + l.unidade, l.funcionarios, l.novos, l.atualizados, l.marcacoes]), { aberta: true }) : ''}
+    ${htmlTabelaPlanilhaAcomp('Linhas descartadas', ['Linha', 'Motivo'], a.descartadas.map(d => [d.numero, d.motivos.join(' ')]), { aberta: true })}
+    ${htmlTabelaPlanilhaAcomp('Avisos', ['Linhas', 'Aviso'], a.avisos.map(x => [textoLinhasAcomp(x.linhas), x.mensagem]), { aberta: true,
+      dica: 'A linha entra; só o campo ou a célula citada fica como estava.' })}
+    ${htmlTabelaPlanilhaAcomp('N/A que será marcado', ['Unidade', 'Setor', 'Normativa'], a.naMarcar.map(textoNa), { aberta: true,
+      dica: 'Todos os ativos do setor estão no arquivo com N/A nesta normativa (afastados não contam). Com N/A, a normativa fica travada para o setor inteiro.' })}
+    ${htmlTabelaPlanilhaAcomp('N/A que será tirado', ['Unidade', 'Setor', 'Normativa'], a.naTirar.map(textoNa), { aberta: true,
+      dica: 'O setor estava N/A e o arquivo traz REALIZADO ou PENDENTE para alguém dele.' })}
+    ${htmlTabelaPlanilhaAcomp('Funcionários novos', ['Linha', 'Unidade', 'Setor', 'Nome', 'Cargo'], a.listaNovos.map(f => [f.numero, f.unidade, f.setor, f.nome, f.cargo]))}
+    ${htmlTabelaPlanilhaAcomp('Cadastros alterados', ['Linha', 'Nome', 'O que muda'], a.listaAtualizados.map(f => [f.numero, f.nome, f.mudancas]))}
+    ${htmlTabelaPlanilhaAcomp('Cargos novos', ['Cargo'], a.cargosNovos.map(c => [c]), { dica: 'Passam a ser sugeridos em todas as unidades.' })}
+    ${htmlTabelaPlanilhaAcomp('Colunas ignoradas', ['Coluna', 'Motivo'], ignoradas.map(c => [c.titulo, c.motivo]))}
+    ${htmlTabelaPlanilhaAcomp('Normativas lidas do arquivo', ['Normativa'], a.colunasReconhecidas.map(n => [n]))}
+    ${htmlTabelaPlanilhaAcomp('Normativas que não estão no arquivo', ['Normativa'], a.normativasFora.map(n => [n]), { dica: 'Ficam como estão.' })}`;
+}
+
+function abrirRevisaoPlanilhaAcomp() {
+  limparAlerta('alertaAcompImportacao');
+  $('acompImportacaoConteudo').innerHTML = htmlRevisaoPlanilhaAcomp();
+  const botao = $('btnAcompImportar');
+  const gravar = temAlgoParaGravarAcomp(impAcomp.analise);
+  botao.textContent = gravar ? 'Gravar planilha' : 'Nada para gravar';
+  botao.disabled = !gravar;
+  abrirModal('dlgAcompImportacao');
+}
+
+acoes['acomp-confirmar-importacao'] = async () => {
+  if (temPendenciasAcomp()) return mostrarAlerta('alertaAcompImportacao', `Salve ou descarte antes de importar: ${textoPendentesAcomp()}.`);
+  const sessao = state.sessao;
+  await comBotaoCarregando($('btnAcompImportar'), 'Gravando...', async () => {
+    try {
+      const resposta = await apiOk('importarPlanilhaAcomp', state.usuario.login, state.senha, impAcomp.mes, impAcomp.planilha);
+      if (sessao !== state.sessao) return;
+      registrarGravacaoPropria(resposta);
+      fecharModal('dlgAcompImportacao');
+      toast(resposta.mensagem);
+      carregarDadosAcomp({ silencioso: true });
+    } catch (erro) {
+      if (sessao === state.sessao) mostrarAlerta('alertaAcompImportacao', erro.message);
+    }
+  });
+};
+
+// ── MODELO E DOWNLOAD ───────────────────────────────────────
+const cabecalhoPlanilhaAcomp = normativas => COLUNAS_FIXAS_ACOMP.map(c => c.nome).concat(normativas);
+
+// comDados: o mês do arquivo baixado ('' no modelo).
+function linhasOrientacaoAcomp(comDados) {
+  const linhaNormativas = ['(uma por normativa)', 'Não',
+    `Uma coluna por normativa, com o nome igual ao da plataforma (aba "listas"). Valores: ${VALORES_NORMATIVA_ACOMP} (OK vale como REALIZADO). Em branco ou "-", fica como está.`];
+  return [
+    ['Acompanhamento normativas — como preencher'],
+    [],
+    ['Coluna', 'Obrigatória', 'Como preencher'],
+    ...COLUNAS_FIXAS_ACOMP.map(c => [c.nome, c.obrigatoria, c.orientacao]),
+    linhaNormativas,
+    [],
+    ['Regras gerais'],
+    ['1. Os nomes das colunas precisam ser iguais aos da aba "acompanhamento". A ordem não importa. Colunas a mais (código, CPF, horas...) são ignoradas e nem são enviadas à plataforma.'],
+    ['2. Linha sem unidade, setor, nome ou cargo é descartada inteira. Admissão e situação são opcionais: fora do formato, só o campo é ignorado e o resto da linha entra.'],
+    ['3. As marcações vão para o mês aberto na tela no momento da importação. Só é gravado o que muda; o mês seguinte começa com o que estiver gravado.'],
+    ['4. N/A vale para o setor inteiro: se todos os funcionários ativos do setor estiverem no arquivo com N/A numa normativa (férias, INSS, suspenso e indisponível não contam), ela vira N/A no setor. Se alguém do setor tiver outro status ou ficar fora do arquivo, as células N/A são ignoradas. REALIZADO ou PENDENTE num setor que estava N/A tira o N/A. Mexer em N/A exige a permissão "Configura normativas do acompanhamento".'],
+    ['5. Funcionário desativado não recebe marcações. Para reativar, escreva ATIVO na situação; para desativar, DESATIVADO.'],
+    [`6. Arquivo Excel/ODS com mais de uma aba: a dos funcionários precisa se chamar "acompanhamento". Máximo de ${PLANILHA_ACOMP.MAXIMO_LINHAS} linhas por arquivo.`],
+    ['7. Antes de gravar, a plataforma mostra a revisão: funcionários novos e alterados, marcações, N/A, linhas descartadas (com o motivo) e avisos. Nada é gravado sem confirmar.'],
+    ['8. A planilha antiga das lojas também é aceita: o título em cima, as linhas de setor ("2 - FRIOS") e as linhas de total são reconhecidos. Sem a coluna lojaId, tudo vai para a unidade aberta na tela.'],
+    ...(comDados ? [[`9. Este arquivo traz o que está gravado em ${rotuloMes(comDados).toLowerCase()} nas unidades do seu alcance (desativados por último, sem marcações). Dá para corrigir e importar de volta: só o que mudar é gravado.`]] : [])
+  ];
+}
+
+function linhasUnidadesAcomp() {
+  const contagem = (acomp.dados && acomp.dados.contagemLojas) || {};
+  return [['lojaId', 'Unidade', 'Regional', 'Funcionários ativos']].concat(lojasAcomp().map(l => [
+    /^\d+$/.test(String(l.id)) ? Number(l.id) : l.id, l.nome, l.regional || '', contagem[String(l.id)] || 0
+  ]));
+}
+
+function linhasListasAcomp() {
+  const d = acomp.dados || {};
+  const colunas = [
+    (d.setores || []).map(s => s.nome),
+    STATUS_ACOMP.map(s => s.valor).concat('N/A'),
+    (d.normativas || []).map(n => n.nome),
+    (d.cargos || []).slice().sort(compararNomes)
+  ];
+  const total = Math.max(...colunas.map(c => c.length));
+  const linhas = [['Setores', 'Status', 'Normativas', 'Cargos cadastrados']];
+  for (let i = 0; i < total; i++) linhas.push(colunas.map(c => (c[i] === undefined ? '' : c[i])));
+  return linhas;
+}
+
+// Abas: "acompanhamento" (cabeçalho e, no download, as linhas), "orientacoes",
+// "unidades" e "listas".
+async function baixarLivroAcomp(nomeArquivo, normativas, dados = [], mes = '') {
+  const XLSX = await carregarSheetJS();
+  const livro = XLSX.utils.book_new();
+  const folha = (linhas, larguras) => Object.assign(XLSX.utils.aoa_to_sheet(linhas), { '!cols': larguras.map(wch => ({ wch })) });
+  const cabecalho = cabecalhoPlanilhaAcomp(normativas);
+  const larguras = { lojaId: 8, unidade: 28, setor: 18, nome: 40, cargo: 32, admissao: 12, situacao: 13 };
+  const principal = folha([cabecalho].concat(dados), cabecalho.map(nome => larguras[nome] || Math.min(Math.max(nome.length + 2, 14), 28)));
+  if (dados.length) principal['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: dados.length, c: cabecalho.length - 1 } }) };
+  XLSX.utils.book_append_sheet(livro, principal, PLANILHA_ACOMP.ABA);
+  XLSX.utils.book_append_sheet(livro, folha(linhasOrientacaoAcomp(mes), [22, 12, 120]), 'orientacoes');
+  XLSX.utils.book_append_sheet(livro, folha(linhasUnidadesAcomp(), [10, 36, 22, 18]), 'unidades');
+  XLSX.utils.book_append_sheet(livro, folha(linhasListasAcomp(), [24, 16, 44, 36]), 'listas');
+  XLSX.writeFile(livro, nomeArquivo);
+}
+
+acoes['acomp-baixar-modelo'] = botao => comBotaoCarregando(botao, 'Preparando...', async () => {
+  try {
+    await baixarLivroAcomp(PLANILHA_ACOMP.ARQUIVO_MODELO, normativasAcomp().map(n => n.nome));
+  } catch (erro) {
+    toast(erro.message, 'error');
+  }
+});
+
+acoes['acomp-baixar-planilha'] = botao => comBotaoCarregando(botao, 'Preparando...', async () => {
+  const sessao = state.sessao;
+  try {
+    const resposta = await apiOk('exportarAcompanhamento', state.usuario.login, state.senha, acomp.mes);
+    if (sessao !== state.sessao) return;
+    if (!resposta.linhas.length) return toast('Nenhum funcionário cadastrado nas unidades do seu alcance.', 'info');
+    await baixarLivroAcomp(`acompanhamento_normativas_${resposta.mes}.xlsx`, resposta.normativas, resposta.linhas, resposta.mes);
+  } catch (erro) {
+    if (sessao === state.sessao) toast(erro.message, 'error');
+  }
+});
+</script>
+
+<script>
+// ============================================================
 // app_main — painel: abas, carregamento dos dados, sincronização
 // automática e inicialização da página.
 // ============================================================
@@ -11901,7 +12319,8 @@ const FUNCAO_DE_CADA_ARQUIVO = {
   app_catalog: 'registrarAPartirDoTema', app_classes: 'salvarTurmaAutor', app_certifications: 'salvarEdicaoCertificacao',
   app_users: 'aplicarSituacaoNaTela', app_corrections: 'abrirCorrecao', app_hours: 'salvarHorasDoMes',
   app_calendar: 'gravarLinhaCalendario', app_calendar_import: 'baixarLivroCalendario', app_normativas: 'renderNormativas',
-  app_perfis: 'renderPerfis', app_acompanhamento: 'renderAcompanhamento'
+  app_perfis: 'renderPerfis', app_acompanhamento: 'renderAcompanhamento',
+  app_acompanhamento_planilha: 'lerPlanilhaAcomp'
 };
 
 (function verificarArquivosCarregados() {
