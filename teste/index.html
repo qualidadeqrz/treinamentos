@@ -1223,6 +1223,7 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
 .st-indisponivel { --tone: var(--orange); --tone-bg: var(--orange-bg); }
 .st-inss         { --tone: var(--purple); --tone-bg: var(--purple-bg); }
 .st-suspenso     { --tone: var(--blue);   --tone-bg: var(--blue-bg); }
+.st-na           { --tone: var(--subtle); --tone-bg: var(--gray-bg); }
 
 /* Resumo: % realizado e legenda com a contagem de cada status. */
 .acomp-resumo {
@@ -1287,7 +1288,7 @@ button.acomp-nome:hover { color: var(--red); text-decoration: underline; text-un
 .acomp-setor__nome { font-size: var(--text-xs); font-weight: 700; color: var(--ink-strong); text-transform: uppercase; letter-spacing: .02em; }
 .acomp-setor__nome small { padding: 1px 7px; border-radius: var(--radius-pill); background: var(--gray-bg); color: var(--muted); font-weight: 600; }
 .acomp-td-setor { text-align: center; }
-.acomp-na-tag { font-size: 10px; font-weight: 700; color: var(--subtle); letter-spacing: .04em; }
+.acomp-na-tag { display: block; margin-top: 2px; font-size: 9px; font-weight: 700; color: var(--subtle); letter-spacing: .04em; }
 
 .acomp-caixa { width: 16px; height: 16px; margin: 0; vertical-align: middle; accent-color: var(--blue); cursor: pointer; }
 .acomp-caixa:disabled { cursor: default; opacity: .35; }
@@ -1304,10 +1305,8 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
 .acomp-cel.is-pend::after { content: '•'; margin-left: 3px; color: var(--yellow); }
 .acomp-cel.is-sel, button.acomp-cel.is-sel:hover { background: var(--blue); color: #fff; box-shadow: 0 0 0 2px var(--blue-bg); }
 .acomp-cel.is-sel::before { content: '✓'; margin-right: 3px; }
-.acomp-cel.is-na {
-  color: var(--subtle); cursor: not-allowed;
-  background: repeating-linear-gradient(135deg, var(--gray-bg) 0 6px, var(--surface-alt) 6px 12px);
-}
+/* N/A: listrado, para se distinguir dos status de cor; selecionado fica azul como os outros. */
+.acomp-cel.st-na:not(.is-sel) { background: repeating-linear-gradient(135deg, var(--gray-bg) 0 6px, var(--surface-alt) 6px 12px); }
 .acomp-pct { text-align: center; font-size: 11px; }
 .acomp-pct strong { display: block; color: var(--ink-strong); font-variant-numeric: tabular-nums; }
 .acomp-pct__barra { display: block; height: 4px; margin: 3px 6px 0; border-radius: var(--radius-pill); background: var(--border-soft); overflow: hidden; }
@@ -11045,13 +11044,14 @@ window.addEventListener('beforeunload', evento => {
 // toda. Com algo selecionado, a barra do rodapé mostra os status: um clique
 // marca todas as selecionadas. INSS e Suspenso são individuais: só ficam
 // disponíveis com células de um funcionário só.
-// N/A não se marca na célula: é da normativa no setor (ou na loja toda),
-// definido em "Não aplicáveis". Célula N/A fica travada.
+// N/A é um status como os outros e se marca em qualquer célula. Em "Não
+// aplicáveis" define-se o N/A PADRÃO do setor (ou da loja toda): vale para
+// as células sem marcação, inclusive de funcionários novos.
 //
 // As marcações e as mudanças de situação (desativar/reativar) ficam
 // PENDENTES (amarelas) até "Salvar alterações": uma confirmação e uma
 // gravação em lote, como na tela Perfis. Cadastro e edição de funcionário,
-// N/A e normativa nova gravam na hora, cada um na sua janela.
+// N/A padrão e normativa nova gravam na hora, cada um na sua janela.
 // ============================================================
 
 // A mesma lista existe no servidor (ACOMPANHAMENTO.STATUS em Config.gs).
@@ -11061,12 +11061,15 @@ const STATUS_ACOMP = [
   { valor: 'FÉRIAS', rotulo: 'Férias', curto: 'Férias', classe: 'st-ferias', emLote: true },
   { valor: 'INDISPONÍVEL', rotulo: 'Indisponível', curto: 'Indisp.', classe: 'st-indisponivel', emLote: true },
   { valor: 'INSS', rotulo: 'INSS', curto: 'INSS', classe: 'st-inss', emLote: false },
-  { valor: 'SUSPENSO', rotulo: 'Suspenso', curto: 'Suspenso', classe: 'st-suspenso', emLote: false }
+  { valor: 'SUSPENSO', rotulo: 'Suspenso', curto: 'Suspenso', classe: 'st-suspenso', emLote: false },
+  { valor: 'N/A', rotulo: 'Não aplicável', curto: 'N/A', classe: 'st-na', emLote: true }
 ];
 const STATUS_PADRAO_ACOMP = 'PENDENTE';
+// Não conta no % realizado (nem como aplicável).
+const STATUS_NA_ACOMP = 'N/A';
 const MESES_HISTORICO_ACOMP = 24;
 const DESATIVADO_ACOMP = 'DESATIVADO';
-const TEXTO_REGRA_NA = 'Com N/A, nenhum funcionário do setor pode ter outro status nesta normativa. Para marcar alguém, tire o N/A do setor (ou da loja) em "Não aplicáveis".';
+const TEXTO_REGRA_NA = 'Marque aqui o N/A padrão: vale para quem não tem marcação na normativa, inclusive funcionários novos. Quem já tem marcação continua com ela. Para mudar uma célula (para N/A ou de N/A para outro status), selecione-a na grade e marque.';
 
 const acomp = {
   lojaId: '', mes: '', setor: '', busca: '',
@@ -11115,9 +11118,15 @@ function indexarAcomp() {
 const naoAplicavelLojaAcomp = idNormativa => acomp.naoAplicavel.has('|' + idNormativa);
 const naoAplicavelSetorAcomp = (idSetor, idNormativa) => naoAplicavelLojaAcomp(idNormativa) || acomp.naoAplicavel.has(idSetor + '|' + idNormativa);
 
+// Sem marcação: o N/A padrão do setor (ou da loja) ou PENDENTE.
+function statusPadraoAcomp(idFuncionario, idNormativa) {
+  const f = acomp.funcionarioPorId.get(idFuncionario);
+  return f && naoAplicavelSetorAcomp(f.idSetor, idNormativa) ? STATUS_NA_ACOMP : STATUS_PADRAO_ACOMP;
+}
+
 function statusSalvoAcomp(idFuncionario, idNormativa) {
   const registro = ((acomp.dados && acomp.dados.status[idFuncionario]) || {})[idNormativa];
-  return registro ? registro.s : STATUS_PADRAO_ACOMP;
+  return registro ? registro.s : statusPadraoAcomp(idFuncionario, idNormativa);
 }
 
 function statusAtualAcomp(idFuncionario, idNormativa) {
@@ -11186,9 +11195,7 @@ function celulasSelecionaveisAcomp(grupos) {
   const celulas = [];
   grupos.forEach(({ setor, funcionarios }) => funcionarios.forEach(f => {
     if (!ativoAtualAcomp(f)) return;
-    normativasAcomp().forEach(n => {
-      if (!naoAplicavelSetorAcomp(f.idSetor, n.id)) celulas.push({ k: chaveCelulaAcomp(f.id, n.id), f: f.id, s: setor.id, n: n.id });
-    });
+    normativasAcomp().forEach(n => celulas.push({ k: chaveCelulaAcomp(f.id, n.id), f: f.id, s: setor.id, n: n.id }));
   }));
   return celulas;
 }
@@ -11231,16 +11238,14 @@ function tituloCelulaAcomp(f, n, valor, pendente) {
   if (pendente) partes.push('Não salvo (gravado: ' + statusAcompPorValor(statusSalvoAcomp(f.id, n.id)).rotulo + ')');
   else {
     const registro = (acomp.dados.status[f.id] || {})[n.id];
-    partes.push(registro ? 'Marcado em ' + rotuloMes(registro.m).toLowerCase() + (registro.p ? ' por ' + registro.p : '') : 'Sem marcação (pendente)');
+    const padrao = statusPadraoAcomp(f.id, n.id) === STATUS_NA_ACOMP
+      ? 'Sem marcação (N/A padrão ' + (naoAplicavelLojaAcomp(n.id) ? 'da loja' : 'do setor') + ')' : 'Sem marcação (pendente)';
+    partes.push(registro ? 'Marcado em ' + rotuloMes(registro.m).toLowerCase() + (registro.p ? ' por ' + registro.p : '') : padrao);
   }
   return partes.join(' · ');
 }
 
 function htmlCelulaAcomp(f, n, editar) {
-  if (naoAplicavelSetorAcomp(f.idSetor, n.id)) {
-    const onde = naoAplicavelLojaAcomp(n.id) ? 'em toda a loja' : 'no setor';
-    return `<td class="acomp-td"><span class="acomp-cel is-na" title="${esc(n.nome + ': não aplicável ' + onde + '. ' + TEXTO_REGRA_NA)}">N/A</span></td>`;
-  }
   const chave = chaveCelulaAcomp(f.id, n.id);
   const valor = statusAtualAcomp(f.id, n.id);
   const status = statusAcompPorValor(valor);
@@ -11275,11 +11280,11 @@ function htmlLinhaFuncionarioAcomp(f, contagem, editar) {
 }
 
 function htmlLinhaSetorAcomp({ setor, funcionarios }, contagem, editar) {
+  // "N/A" pequeno: a normativa tem N/A padrão no setor (ou na loja).
   const colunas = normativasAcomp().map(n => {
-    if (naoAplicavelSetorAcomp(setor.id, n.id)) {
-      return `<td class="acomp-td-setor"><span class="acomp-na-tag" title="${esc(n.nome + ': N/A ' + (naoAplicavelLojaAcomp(n.id) ? 'em toda a loja' : 'no setor ' + setor.nome) + '.')}">N/A</span></td>`;
-    }
-    return `<td class="acomp-td-setor">${editar ? htmlCaixaAcomp(contagem, 'sc:' + setor.id + ':' + n.id, n.nome + ' para todo o setor ' + setor.nome) : ''}</td>`;
+    const padrao = naoAplicavelSetorAcomp(setor.id, n.id)
+      ? `<span class="acomp-na-tag" title="${esc(n.nome + ': N/A padrão ' + (naoAplicavelLojaAcomp(n.id) ? 'da loja toda' : 'do setor ' + setor.nome) + ' (vale para quem não tem marcação).')}">N/A</span>` : '';
+    return `<td class="acomp-td-setor">${editar ? htmlCaixaAcomp(contagem, 'sc:' + setor.id + ':' + n.id, n.nome + ' para todo o setor ' + setor.nome) : ''}${padrao}</td>`;
   }).join('');
   return `<tr class="acomp-setor">
     <th class="acomp-fixa acomp-setor__nome" scope="rowgroup"><div class="acomp-nome-box">${editar ? htmlCaixaAcomp(contagem, 'setor:' + setor.id, 'Selecionar todo o setor ' + setor.nome) : ''}
@@ -11295,9 +11300,10 @@ function htmlRodapeAcomp(grupos) {
     let aplicaveis = 0;
     let realizados = 0;
     grupos.forEach(g => g.funcionarios.forEach(f => {
-      if (!ativoAtualAcomp(f) || naoAplicavelSetorAcomp(f.idSetor, n.id)) return;
+      const valor = statusAtualAcomp(f.id, n.id);
+      if (!ativoAtualAcomp(f) || valor === STATUS_NA_ACOMP) return;
       aplicaveis++;
-      if (statusAtualAcomp(f.id, n.id) === 'REALIZADO') realizados++;
+      if (valor === 'REALIZADO') realizados++;
     }));
     if (!aplicaveis) return '<td class="acomp-pct"><span class="acomp-vazio">—</span></td>';
     const pct = Math.round(realizados / aplicaveis * 100);
@@ -11351,17 +11357,13 @@ function htmlDesativadosAcomp() {
 // Legenda com a contagem de cada status (o que se vê na grade) e o % geral.
 function htmlResumoAcomp(grupos) {
   const contagem = Object.fromEntries(STATUS_ACOMP.map(s => [s.valor, 0]));
-  let na = 0;
   let funcionarios = 0;
   grupos.forEach(g => g.funcionarios.forEach(f => {
     if (!ativoAtualAcomp(f)) return;
     funcionarios++;
-    normativasAcomp().forEach(n => {
-      if (naoAplicavelSetorAcomp(f.idSetor, n.id)) na++;
-      else contagem[statusAtualAcomp(f.id, n.id)]++;
-    });
+    normativasAcomp().forEach(n => { contagem[statusAtualAcomp(f.id, n.id)]++; });
   }));
-  const aplicaveis = STATUS_ACOMP.reduce((soma, s) => soma + contagem[s.valor], 0);
+  const aplicaveis = STATUS_ACOMP.reduce((soma, s) => soma + (s.valor === STATUS_NA_ACOMP ? 0 : contagem[s.valor]), 0);
   const pct = aplicaveis ? Math.round(contagem.REALIZADO / aplicaveis * 100) : 0;
   const itens = STATUS_ACOMP.map(s => `<li><span class="acomp-cel ${s.classe}" aria-hidden="true">${esc(s.curto)}</span>${esc(s.rotulo)} <strong>${formatarNumero(contagem[s.valor])}</strong></li>`).join('');
   return `<div class="acomp-resumo">
@@ -11369,9 +11371,7 @@ function htmlResumoAcomp(grupos) {
       <strong>${pct}%</strong><span>realizado · ${esc(plural(funcionarios, 'funcionário', 'funcionários'))} · ${formatarNumero(aplicaveis)} aplicáveis</span>
       <div class="perfis-progresso" role="progressbar" aria-label="Normativas realizadas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>
     </div>
-    <ul class="acomp-legenda" aria-label="Legenda e contagem">${itens}
-      <li><span class="acomp-cel is-na" aria-hidden="true">N/A</span>Não aplicável <strong>${formatarNumero(na)}</strong></li>
-    </ul>
+    <ul class="acomp-legenda" aria-label="Legenda e contagem">${itens}</ul>
   </div>`;
 }
 
@@ -11470,7 +11470,7 @@ function renderAcompanhamento() {
 
   const grupos = gruposAcomp();
   const celulas = celulasSelecionaveisAcomp(grupos);
-  // Seleção de célula que sumiu (filtro, N/A, desativação) deixa de valer.
+  // Seleção de célula que sumiu (filtro, desativação) deixa de valer.
   const visiveis = new Set(celulas.map(c => c.k));
   [...acomp.selecao].forEach(k => { if (!visiveis.has(k)) acomp.selecao.delete(k); });
   const contagem = contagemGruposAcomp(celulas);
@@ -11534,13 +11534,13 @@ acoes['acomp-recarregar'] = () => {
 
 // Depois de uma recarga: some a pendência que já está gravada (ou que outra
 // pessoa gravou igual) e a de funcionário, normativa ou célula que deixou
-// de existir ou virou N/A.
+// de existir.
 function limparPendentesObsoletosAcomp() {
   const normativas = new Set(normativasAcomp().map(n => n.id));
   acomp.pendentes.forEach((valor, chave) => {
     const [idFuncionario, idNormativa] = chave.split('|');
     const f = acomp.funcionarioPorId.get(idFuncionario);
-    if (!f || !normativas.has(idNormativa) || naoAplicavelSetorAcomp(f.idSetor, idNormativa) || !ativoAtualAcomp(f) ||
+    if (!f || !normativas.has(idNormativa) || !ativoAtualAcomp(f) ||
         statusSalvoAcomp(idFuncionario, idNormativa) === valor) acomp.pendentes.delete(chave);
   });
   acomp.situacoes.forEach((ativo, id) => {
@@ -11784,7 +11784,7 @@ on('submit', '#formAcompFuncionario', async () => {
   }
 });
 
-// ── NÃO APLICÁVEIS (N/A por setor e na loja toda) ───────────
+// ── NÃO APLICÁVEIS (N/A padrão por setor e na loja toda) ────
 const chaveNaAcomp = (idSetor, idNormativa) => (idSetor || '') + '|' + idNormativa;
 const naSalvoAcomp = (idSetor, idNormativa) => acomp.naoAplicavel.has(chaveNaAcomp(idSetor, idNormativa));
 function naAtualAcomp(idSetor, idNormativa) {
@@ -11848,7 +11848,7 @@ acoes['acomp-na-salvar'] = async el => {
   });
   const ok = await confirmar({
     titulo: 'Salvar não aplicáveis?',
-    texto: 'Onde ficar N/A, nenhum funcionário do setor terá outro status nesta normativa. Onde sair o N/A, a normativa volta a valer (e as marcações antigas voltam a aparecer).',
+    texto: 'O N/A padrão vale para quem não tem marcação na normativa (inclusive funcionários novos); quem já tem marcação continua com ela. Onde sair o N/A padrão, quem não tem marcação passa a PENDENTE.',
     html: `<div class="perfis-alteracoes"><ul>${lista.map(a => `<li><span class="tag ${a.naoAplicavel ? 'tone-gray' : 'tone-green'}">${a.naoAplicavel ? 'Marcar N/A' : 'Tirar N/A'}</span>${esc(nomeSetor(a.idSetor) + ' · ' + nomeNorm(a.idNormativa))}</li>`).join('')}</ul></div>`,
     rotuloOk: 'Salvar',
     rotuloCancelar: 'Voltar'
@@ -12118,7 +12118,7 @@ on('change', '[data-acomp-arquivo]', async campo => {
 });
 
 // ── REVISÃO ─────────────────────────────────────────────────
-const temAlgoParaGravarAcomp = a => a.novos + a.atualizados + a.marcacoes + a.naMarcar.length + a.naTirar.length > 0;
+const temAlgoParaGravarAcomp = a => a.novos + a.atualizados + a.marcacoes > 0;
 
 function htmlTabelaPlanilhaAcomp(titulo, cabecalho, linhas, { aberta = false, dica = '' } = {}) {
   if (!linhas.length) return '';
@@ -12152,7 +12152,6 @@ function htmlRevisaoPlanilhaAcomp() {
   const situacoes = [a.desativados ? plural(a.desativados, 'desativação', 'desativações') : '', a.reativados ? plural(a.reativados, 'reativação', 'reativações') : '']
     .filter(Boolean).join(' e ');
   const ignoradas = impAcomp.ignoradasNoArquivo.concat(a.colunasIgnoradas);
-  const textoNa = x => [x.unidade, x.setor, x.normativa];
   return `
     <p class="modal__lead">Arquivo <strong>${esc(impAcomp.nomeArquivo)}</strong>${impAcomp.aba ? ` (aba ${esc(impAcomp.aba)})` : ''}, marcações de
       <strong>${esc(rotuloMes(impAcomp.mes).toLowerCase())}</strong>. Nada foi gravado ainda.${semColunaLoja}</p>
@@ -12167,16 +12166,12 @@ function htmlRevisaoPlanilhaAcomp() {
     <p class="hint">Funcionários: linhas válidas do arquivo. Novos e alterados: cadastros que serão criados ou mudados. Marcações: células que mudam o status do mês;
       as que já estão iguais contam em "sem mudança". Descartadas: linhas que não entram (motivo abaixo).
       ${porStatus ? `Marcações: ${esc(porStatus)}.` : ''} ${situacoes ? `Inclui ${esc(situacoes)}.` : ''}
-      ${a.naMarcar.length || a.naTirar.length ? `N/A: ${a.naMarcar.length} a marcar e ${a.naTirar.length} a tirar.` : ''}</p>
+</p>
     ${a.porLoja.length > 1 ? htmlTabelaPlanilhaAcomp('Por unidade', ['Unidade', 'Funcionários', 'Novos', 'Alterados', 'Marcações'],
       a.porLoja.map(l => [l.lojaId + ' - ' + l.unidade, l.funcionarios, l.novos, l.atualizados, l.marcacoes]), { aberta: true }) : ''}
     ${htmlTabelaPlanilhaAcomp('Linhas descartadas', ['Linha', 'Motivo'], a.descartadas.map(d => [d.numero, d.motivos.join(' ')]), { aberta: true })}
     ${htmlTabelaPlanilhaAcomp('Avisos', ['Linhas', 'Aviso'], a.avisos.map(x => [textoLinhasAcomp(x.linhas), x.mensagem]), { aberta: true,
       dica: 'A linha entra; só o campo ou a célula citada fica como estava.' })}
-    ${htmlTabelaPlanilhaAcomp('N/A que será marcado', ['Unidade', 'Setor', 'Normativa'], a.naMarcar.map(textoNa), { aberta: true,
-      dica: 'Todos os ativos do setor estão no arquivo com N/A nesta normativa (afastados não contam). Com N/A, a normativa fica travada para o setor inteiro.' })}
-    ${htmlTabelaPlanilhaAcomp('N/A que será tirado', ['Unidade', 'Setor', 'Normativa'], a.naTirar.map(textoNa), { aberta: true,
-      dica: 'O setor estava N/A e o arquivo traz REALIZADO ou PENDENTE para alguém dele.' })}
     ${htmlTabelaPlanilhaAcomp('Funcionários novos', ['Linha', 'Unidade', 'Setor', 'Nome', 'Cargo'], a.listaNovos.map(f => [f.numero, f.unidade, f.setor, f.nome, f.cargo]))}
     ${htmlTabelaPlanilhaAcomp('Cadastros alterados', ['Linha', 'Nome', 'O que muda'], a.listaAtualizados.map(f => [f.numero, f.nome, f.mudancas]))}
     ${htmlTabelaPlanilhaAcomp('Cargos novos', ['Cargo'], a.cargosNovos.map(c => [c]), { dica: 'Passam a ser sugeridos em todas as unidades.' })}
@@ -12230,10 +12225,10 @@ function linhasOrientacaoAcomp(comDados) {
     ['1. Os nomes das colunas precisam ser iguais aos da aba "acompanhamento". A ordem não importa. Colunas a mais (código, CPF, horas...) são ignoradas e nem são enviadas à plataforma.'],
     ['2. Linha sem unidade, setor, nome ou cargo é descartada inteira. Admissão e situação são opcionais: fora do formato, só o campo é ignorado e o resto da linha entra.'],
     ['3. As marcações vão para o mês aberto na tela no momento da importação. Só é gravado o que muda; o mês seguinte começa com o que estiver gravado.'],
-    ['4. N/A vale para o setor inteiro: se todos os funcionários ativos do setor estiverem no arquivo com N/A numa normativa (férias, INSS, suspenso e indisponível não contam), ela vira N/A no setor. Se alguém do setor tiver outro status ou ficar fora do arquivo, as células N/A são ignoradas. REALIZADO ou PENDENTE num setor que estava N/A tira o N/A. Mexer em N/A exige a permissão "Configura normativas do acompanhamento".'],
+    ['4. N/A é um status como os outros: vale só para a célula do funcionário e pode ser trocado depois, na planilha ou na tela. O N/A padrão dos setores (botão "Não aplicáveis" na tela) não muda pela planilha.'],
     ['5. Funcionário desativado não recebe marcações. Para reativar, escreva ATIVO na situação; para desativar, DESATIVADO.'],
     [`6. Arquivo Excel/ODS com mais de uma aba: a dos funcionários precisa se chamar "acompanhamento". Máximo de ${PLANILHA_ACOMP.MAXIMO_LINHAS} linhas por arquivo.`],
-    ['7. Antes de gravar, a plataforma mostra a revisão: funcionários novos e alterados, marcações, N/A, linhas descartadas (com o motivo) e avisos. Nada é gravado sem confirmar.'],
+    ['7. Antes de gravar, a plataforma mostra a revisão: funcionários novos e alterados, marcações, linhas descartadas (com o motivo) e avisos. Nada é gravado sem confirmar.'],
     ['8. A planilha antiga das lojas também é aceita: o título em cima, as linhas de setor ("2 - FRIOS") e as linhas de total são reconhecidos. Sem a coluna lojaId, tudo vai para a unidade aberta na tela.'],
     ...(comDados ? [[`9. Este arquivo traz o que está gravado em ${rotuloMes(comDados).toLowerCase()} nas unidades do seu alcance (desativados por último, sem marcações). Dá para corrigir e importar de volta: só o que mudar é gravado.`]] : [])
   ];
@@ -12250,7 +12245,7 @@ function linhasListasAcomp() {
   const d = acomp.dados || {};
   const colunas = [
     (d.setores || []).map(s => s.nome),
-    STATUS_ACOMP.map(s => s.valor).concat('N/A'),
+    STATUS_ACOMP.map(s => s.valor),
     (d.normativas || []).map(n => n.nome),
     (d.cargos || []).slice().sort(compararNomes)
   ];
