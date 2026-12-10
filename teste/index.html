@@ -1259,8 +1259,9 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
 .acomp-nome-box { display: flex; align-items: center; gap: 8px; }
 .acomp-nome-box .acomp-caixa { flex: none; }
 .acomp-th-info { white-space: nowrap; }
-/* Cabe o interruptor e a etiqueta "Será desativado" sem empurrar as colunas. */
-.acomp-grid .acomp-th-situacao { min-width: 176px; }
+/* Situação: só a largura do título e do interruptor; o título explica no tooltip. */
+.acomp-grid .acomp-th-situacao, .acomp-grid .acomp-td-situacao { width: 1%; padding-inline: var(--space-2) var(--space-3); text-align: center; }
+.acomp-th-situacao span { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .acomp-grid .acomp-th-norm { width: 96px; min-width: 96px; max-width: 96px; vertical-align: bottom; }
 .acomp-th-norm__box { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .acomp-th-norm__box span {
@@ -1276,9 +1277,8 @@ button.acomp-nome:hover { color: var(--red); text-decoration: underline; text-un
 .acomp-grid .acomp-td-info { padding-inline: var(--space-2); font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
 .acomp-td-data { font-variant-numeric: tabular-nums; }
 .acomp-vazio { color: var(--subtle); }
-.acomp-situacao { display: inline-flex; align-items: center; gap: 6px; }
+.acomp-situacao { display: inline-flex; align-items: center; }
 .acomp-situacao .switch { position: relative; top: auto; right: auto; flex: none; }
-.acomp-tag { height: 20px; padding: 0 8px; white-space: nowrap; }
 .acomp-grid tbody tr:not(.acomp-setor):hover > * { background: var(--surface-alt); }
 .acomp-grid tr.is-pend > .acomp-fixa { box-shadow: inset 3px 0 0 var(--yellow); }
 .acomp-grid tr.is-desativando > td:not(.acomp-td-info) { opacity: .45; }
@@ -11264,13 +11264,17 @@ function htmlCelulaAcomp(f, n, editar) {
   return `<td class="acomp-td"><button type="button" class="${classes}${selecionada ? ' is-sel' : ''}" data-action="acomp-cel" data-k="${esc(chave)}" aria-pressed="${selecionada}" aria-haspopup="menu" title="${titulo}">${esc(status.curto)}</button></td>`;
 }
 
+// O que acontece ao mudar a situação: no título da coluna (tooltip), sem etiqueta na linha.
+const TEXTO_SITUACAO_ACOMP = 'Ligado = ativo. Desligue para desativar o funcionário: ao clicar em Salvar alterações, ele sai da grade e das contas e vai para "Desativados", no fim da página, onde dá para reativar. Até salvar, a linha fica marcada em amarelo e dá para voltar atrás.';
+
 function htmlSituacaoAcomp(f, editar) {
   const ativo = ativoAtualAcomp(f);
-  const pendente = acomp.situacoes.has(f.id);
-  const tag = pendente ? `<span class="tag tone-yellow acomp-tag">${ativo ? 'Será reativado' : 'Será desativado'}</span>` : '';
   if (!editar) return `<span class="acomp-situacao">${ativo ? 'Ativo' : 'Desativado'}</span>`;
+  const titulo = acomp.situacoes.has(f.id)
+    ? (ativo ? 'Será reativado ao salvar. Clique para manter desativado.' : 'Será desativado ao salvar. Clique para manter ativo.')
+    : (ativo ? 'Ativo. Clique para desativar.' : 'Desativado. Clique para reativar.');
   return `<span class="acomp-situacao"><button type="button" class="switch" role="switch" aria-checked="${ativo}" data-action="acomp-situacao" data-id="${esc(f.id)}"
-    aria-label="${esc((ativo ? 'Desativar ' : 'Reativar ') + f.nome)}" title="${ativo ? 'Ativo. Clique para desativar (desligado).' : 'Desativado. Clique para reativar.'}"></button>${tag}</span>`;
+    aria-label="${esc((ativo ? 'Desativar ' : 'Reativar ') + f.nome)}" title="${esc(titulo)}"></button></span>`;
 }
 
 function htmlLinhaFuncionarioAcomp(f, editar) {
@@ -11281,7 +11285,7 @@ function htmlLinhaFuncionarioAcomp(f, editar) {
     <th class="acomp-fixa acomp-td-nome" scope="row"><div class="acomp-nome-box">${nome}</div></th>
     <td class="acomp-td-info">${esc(f.cargo)}</td>
     <td class="acomp-td-info acomp-td-data">${f.admissao ? esc(dataISOParaBR(f.admissao)) : '<span class="acomp-vazio">—</span>'}</td>
-    <td class="acomp-td-info">${htmlSituacaoAcomp(f, editar)}</td>
+    <td class="acomp-td-info acomp-td-situacao">${htmlSituacaoAcomp(f, editar)}</td>
     ${normativasAcomp().map(n => htmlCelulaAcomp(f, n, editar)).join('')}
   </tr>`;
 }
@@ -11326,7 +11330,7 @@ function htmlGradeAcomp(grupos, contagem) {
         <th scope="col" class="acomp-fixa acomp-th-nome"><div class="acomp-nome-box"><span>Nome completo</span></div></th>
         <th scope="col" class="acomp-th-info">Cargo</th>
         <th scope="col" class="acomp-th-info">Admissão</th>
-        <th scope="col" class="acomp-th-info acomp-th-situacao">Situação</th>
+        <th scope="col" class="acomp-th-info acomp-th-situacao"><span title="${esc(editar ? TEXTO_SITUACAO_ACOMP : 'Ativo ou desativado. Desativados ficam fora da grade e das contas.')}">Situação</span></th>
         ${cabecalhos}
       </tr></thead>
       <tbody>${corpo}</tbody>
