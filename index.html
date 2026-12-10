@@ -44,6 +44,7 @@
   --purple: #7c3aed;  --purple-bg: #f3e8fd;
   --yellow: #8a5a00;  --yellow-bg: #fdf3d9;
   --gray: #5f6368;    --gray-bg: #f1f3f4;
+  --orange: #b04a00;  --orange-bg: #fdebdc;
 
   --font: 'Rubik', 'Segoe UI', system-ui, sans-serif;
   --text-xs: .75rem;
@@ -96,6 +97,7 @@
   --purple: #b794f6;  --purple-bg: #2e2342;
   --yellow: #e0b04f;  --yellow-bg: #3a2e14;
   --gray: #a8adb3;    --gray-bg: #2a2c30;
+  --orange: #f0a066;  --orange-bg: #3d2616;
 
   --hours-presencial: #5b9dff;
   --hours-online: #f06fae;
@@ -299,6 +301,14 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
 @media (min-width: 900px) {
   .painel-corpo { padding-left: 52px; }
   #telaPainel.menu-aberto .painel-corpo { padding-left: 240px; }
+}
+/* Telas de planilha (Calendário previsão e Acompanhamento normativas): muitas
+   colunas, então usam a largura toda, com as duas margens iguais. Com a barra
+   lateral fechada, o conteúdo já tem 52px à esquerda (o botão de abrir a
+   barra); o mesmo vai para a direita. Tela nova de planilha entra nas duas listas. */
+.shell:has(> #painel-calendario:not([hidden]), > #painel-acompanhamento:not([hidden])) { max-width: none; }
+@media (min-width: 900px) {
+  #telaPainel:not(.menu-aberto):not(.perfil-aberto) .painel-corpo:has(#painel-calendario:not([hidden]), #painel-acompanhamento:not([hidden])) { padding-right: 52px; }
 }
 @media (min-width: 1100px) {
   #telaPainel.perfil-aberto .painel-corpo { padding-right: 290px; }
@@ -554,6 +564,9 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
 /* ── TELA PERFIS (app_perfis) ───────────────────────────────── */
 /* Mestre-detalhe: no celular, um seletor de cargo em cima; a partir de 900px,
    a lista de cargos fica fixa à esquerda e o detalhe à direita. */
+.perfis-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-4); }
+.perfis-head > div { flex: 1 1 360px; min-width: 0; }
+.perfis-head > .btn { flex: none; }
 .perfis-intro { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
 .perfis-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .perfis-cargos__titulo, .perfis-cargos__lista { display: none; }
@@ -574,11 +587,20 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
   grid-column: 2; grid-row: 1 / span 2; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px;
   border-radius: var(--radius-pill); background: var(--yellow-bg); color: var(--yellow); font-size: var(--text-xs); font-weight: 700;
 }
+/* A partir de 900px a lista de cargos tem rolagem própria: fica presa logo
+   abaixo do cabeçalho do painel (67px, o mesmo topo das barras laterais) e
+   termina acima da barra de alterações não salvas, quando ela aparece. */
 @media (min-width: 900px) {
   .perfis-layout { grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
-  .perfis-cargos { position: sticky; top: var(--space-4); max-height: calc(100vh - 2 * var(--space-4)); overflow-y: auto; }
+  .perfis-cargos {
+    --perfis-cargos-topo: calc(67px + var(--space-4));
+    --perfis-cargos-rodape: var(--space-4);
+    position: sticky; top: var(--perfis-cargos-topo); max-height: calc(100vh - var(--perfis-cargos-topo) - var(--perfis-cargos-rodape));
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  }
+  #painel-perfis:has(#perfisBarra:not([hidden])) .perfis-cargos { --perfis-cargos-rodape: 96px; }
   .perfis-cargos__select { display: none; }
-  .perfis-cargos__titulo { display: block; }
+  .perfis-cargos__titulo { display: block; position: sticky; top: 0; z-index: 1; margin: 0; padding-top: var(--space-1); padding-bottom: var(--space-2); background: var(--bg); }
   .perfis-cargos__lista { display: grid; }
 }
 
@@ -960,8 +982,7 @@ input.inline-input.inline-input--meta { width: 140px; } /* cabe "125.820,5" */
 .hours-correcao { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--space-3); color: var(--yellow); }
 
 /* ── CALENDÁRIO PREVISÃO (planilha) ─────────────────────── */
-/* A planilha tem muitas colunas: a área do painel fica mais larga nesta aba. */
-.shell:has(> #painel-calendario:not([hidden])) { max-width: 1480px; }
+/* Largura toda e margens iguais: ver "Telas de planilha", junto da barra lateral. */
 .cal-notice { margin-bottom: var(--space-3); }
 /* Título com os selos de aviso ao lado; o clique abre "Pontos de atenção". */
 .cal-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
@@ -1191,6 +1212,190 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
 .norm-card__mais > summary:hover { color: var(--red-dark); }
 .norm-card__mais[open] > summary { border-bottom: 1px solid var(--border-soft); }
 
+/* ── ACOMPANHAMENTO NORMATIVAS (app_acompanhamento) ─────── */
+/* Largura toda e margens iguais: ver "Telas de planilha", junto da barra lateral. */
+.acomp-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.acomp-head .hours-head__title { margin-bottom: 0; }
+.acomp-head__acoes { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+.acomp-head__acoes .btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Revisão da planilha: textos à esquerda e quebrando a linha; números à direita. */
+.acomp-imp-stats { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+.acomp-imp-tabela th, .acomp-imp-tabela td { text-align: left; white-space: normal; vertical-align: top; }
+.acomp-imp-tabela td.is-num { text-align: right; }
+.acomp-imp-tabela tbody th { white-space: nowrap; }
+/* Botões da planilha (app_acompanhamento_planilha): grupo separado dos de cadastro. */
+.acomp-head__planilha { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.acomp-head__planilha:not(:empty) { padding-right: var(--space-2); border-right: 1px solid var(--border); }
+.acomp-toolbar .inline-select select { min-width: 150px; }
+.acomp-toolbar__busca { flex: 1 1 240px; max-width: 360px; }
+.acomp-mes { display: inline-flex; align-items: center; gap: var(--space-1); }
+.acomp-mes select { min-width: 170px; font-weight: 600; }
+.acomp-mes .btn--icon { width: 34px; }
+#acompConteudo .empty .btn { margin-top: var(--space-3); }
+
+/* Cores dos status: a mesma classe pinta a célula, a legenda e o botão "Marcar como". */
+.st-realizado    { --tone: var(--green);  --tone-bg: var(--green-bg); }
+.st-pendente     { --tone: var(--red);    --tone-bg: var(--red-soft); }
+.st-ferias       { --tone: var(--yellow); --tone-bg: var(--yellow-bg); }
+.st-indisponivel { --tone: var(--orange); --tone-bg: var(--orange-bg); }
+.st-inss         { --tone: var(--purple); --tone-bg: var(--purple-bg); }
+.st-suspenso     { --tone: var(--blue);   --tone-bg: var(--blue-bg); }
+.st-na           { --tone: var(--subtle); --tone-bg: var(--gray-bg); }
+
+/* Resumo: % realizado e legenda com a contagem de cada status. */
+.acomp-resumo {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-6); margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+}
+.acomp-resumo__pct { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px var(--space-2); min-width: 240px; }
+.acomp-resumo__pct strong { font-size: var(--text-xl); color: var(--ink-strong); }
+.acomp-resumo__pct span { font-size: var(--text-xs); color: var(--muted); }
+.acomp-resumo__pct .perfis-progresso { grid-column: 1 / -1; }
+.acomp-legenda { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--muted); }
+.acomp-legenda li { display: inline-flex; align-items: center; gap: 6px; }
+.acomp-legenda strong { color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+.acomp-legenda .acomp-cel { width: 18px; min-width: 0; height: 14px; padding: 0; font-size: 0; }
+
+/* Grade: cabeçalho preso no alto e o nome preso à esquerda ao rolar. */
+.acomp-wrap {
+  overflow: auto; max-height: calc(100vh - 230px); min-height: 240px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+}
+.acomp-grid { border-collapse: separate; border-spacing: 0; font-size: var(--text-sm); }
+.acomp-grid th, .acomp-grid td { padding: 3px 4px; border-bottom: 1px solid var(--border-soft); background: var(--surface); vertical-align: middle; }
+.acomp-grid thead th {
+  position: sticky; top: 0; z-index: 2; padding: var(--space-2) 4px; border-bottom: 1px solid var(--border);
+  font-size: 11px; font-weight: 600; color: var(--muted); text-align: left;
+}
+.acomp-grid .acomp-fixa { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--border); }
+.acomp-grid thead .acomp-fixa { z-index: 3; }
+.acomp-grid tfoot th, .acomp-grid tfoot td { position: sticky; bottom: 0; border-top: 1px solid var(--border); border-bottom: 0; background: var(--surface-alt); }
+.acomp-grid tfoot .acomp-fixa { z-index: 3; }
+.acomp-th-nome, .acomp-td-nome { min-width: 260px; max-width: 300px; }
+.acomp-grid th { text-align: left; }
+.acomp-nome-box { display: flex; align-items: center; gap: 8px; }
+.acomp-nome-box .acomp-caixa { flex: none; }
+.acomp-th-info { white-space: nowrap; }
+/* Situação: só a largura do título e do interruptor; o título explica no tooltip. */
+.acomp-grid .acomp-th-situacao, .acomp-grid .acomp-td-situacao { width: 1%; padding-inline: var(--space-2) var(--space-3); text-align: center; }
+.acomp-th-situacao span { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.acomp-grid .acomp-th-norm { width: 96px; min-width: 96px; max-width: 96px; vertical-align: bottom; }
+.acomp-th-norm__box { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.acomp-th-norm__box span {
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  line-height: 1.25; text-transform: uppercase; color: var(--ink-strong);
+}
+.acomp-td-nome { font-weight: 500; }
+.acomp-nome {
+  padding: 0; border: 0; background: none; color: var(--ink-strong); font: inherit; font-weight: 500;
+  text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+button.acomp-nome:hover { color: var(--red); text-decoration: underline; text-underline-offset: 2px; }
+.acomp-grid .acomp-td-info { padding-inline: var(--space-2); font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
+.acomp-td-data { font-variant-numeric: tabular-nums; }
+.acomp-vazio { color: var(--subtle); }
+.acomp-situacao { display: inline-flex; align-items: center; }
+.acomp-situacao .switch { position: relative; top: auto; right: auto; flex: none; }
+.acomp-grid tbody tr:not(.acomp-setor):hover > * { background: var(--surface-alt); }
+.acomp-grid tr.is-pend > .acomp-fixa { box-shadow: inset 3px 0 0 var(--yellow); }
+.acomp-grid tr.is-desativando > td:not(.acomp-td-info) { opacity: .45; }
+
+/* Linha do setor: caixinha de cada normativa, que seleciona a coluna daquele setor. */
+.acomp-setor > th, .acomp-setor > td { background: var(--surface-alt); border-top: 1px solid var(--border); }
+.acomp-setor__nome { font-size: var(--text-xs); font-weight: 700; color: var(--ink-strong); text-transform: uppercase; letter-spacing: .02em; }
+.acomp-setor__nome small { padding: 1px 7px; border-radius: var(--radius-pill); background: var(--gray-bg); color: var(--muted); font-weight: 600; }
+.acomp-td-setor { text-align: center; }
+
+.acomp-caixa { width: 16px; height: 16px; margin: 0; vertical-align: middle; accent-color: var(--blue); cursor: pointer; }
+.acomp-caixa:disabled { cursor: default; opacity: .35; }
+
+/* Célula: clique seleciona. Pendente = contorno amarelo; selecionada = contorno azul. */
+.acomp-cel {
+  display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 84px; height: 28px; padding: 0 4px;
+  border: 0; border-radius: 6px; background: var(--tone-bg, var(--gray-bg)); color: var(--tone, var(--muted));
+  font: inherit; font-size: 11px; font-weight: 600; white-space: nowrap; user-select: none;
+}
+button.acomp-cel { cursor: pointer; transition: box-shadow .1s; }
+button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
+.acomp-cel.is-pend { box-shadow: inset 0 0 0 2px var(--yellow); }
+.acomp-cel.is-pend::after { content: '•'; margin-left: 3px; color: var(--yellow); }
+.acomp-cel.is-sel, button.acomp-cel.is-sel:hover { background: var(--blue); color: #fff; box-shadow: 0 0 0 2px var(--blue-bg); }
+.acomp-cel.is-sel::before { content: '✓'; margin-right: 3px; }
+/* N/A: listrado, para se distinguir dos status de cor (célula travada, não se seleciona). */
+.acomp-cel.st-na:not(.is-sel) { background: repeating-linear-gradient(135deg, var(--gray-bg) 0 6px, var(--surface-alt) 6px 12px); }
+.acomp-pct { text-align: center; font-size: 11px; }
+.acomp-pct strong { display: block; color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+.acomp-pct__barra { display: block; height: 4px; margin: 3px 6px 0; border-radius: var(--radius-pill); background: var(--border-soft); overflow: hidden; }
+.acomp-pct__barra span { display: block; height: 100%; background: var(--green); }
+
+/* Desativados: fora da grade, numa seção que abre e fecha. */
+.acomp-desativados { margin-top: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.acomp-desativados > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); font-weight: 600; cursor: pointer; }
+.acomp-desativados > summary small { font-weight: 400; font-size: var(--text-xs); color: var(--muted); }
+.acomp-desativados__tabela { overflow-x: auto; border-top: 1px solid var(--border-soft); }
+.acomp-desativados table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.acomp-desativados th, .acomp-desativados td { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-soft); text-align: left; white-space: nowrap; }
+.acomp-desativados thead th { font-size: var(--text-xs); font-weight: 600; color: var(--muted); }
+.acomp-desativados tbody th { font-weight: 500; color: var(--muted); }
+.acomp-desativados tr.is-pend > * { background: var(--yellow-bg); }
+
+/* Barra do rodapé: alterações não salvas. */
+.acomp-barra {
+  position: sticky; bottom: var(--space-3); z-index: 5; display: grid; gap: var(--space-2);
+  margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+.acomp-barra[hidden] { display: none; }
+.acomp-barra__linha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.acomp-barra__linha + .acomp-barra__linha { padding-top: var(--space-2); border-top: 1px solid var(--border-soft); }
+.acomp-barra__texto { font-size: var(--text-sm); color: var(--ink); }
+.acomp-barra__texto strong { color: var(--ink-strong); }
+.acomp-barra__acoes { display: flex; gap: var(--space-2); margin-left: auto; }
+.acomp-resumo-lista .acomp-cel { width: auto; min-width: 72px; height: 22px; }
+
+/* Menu da seleção: flutua ao lado da célula clicada (posição calculada no app_acompanhamento). */
+.acomp-menu {
+  position: fixed; z-index: 60; width: 200px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); transition: opacity .12s;
+}
+.acomp-menu[hidden] { display: none; }
+/* Segurando Ctrl/Shift: transparente, para clicar nas células que ficam embaixo. */
+.acomp-menu.is-transparente { opacity: .15; pointer-events: none; }
+.acomp-menu__topo { margin-bottom: 4px; padding: 4px 8px 8px; border-bottom: 1px solid var(--border-soft); font-size: var(--text-xs); color: var(--muted); }
+.acomp-menu__topo strong { color: var(--ink-strong); }
+.acomp-menu__lista { display: grid; gap: 2px; }
+.acomp-menu__item {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer;
+}
+.acomp-menu__item:hover:not(:disabled), .acomp-menu__item:focus-visible { background: var(--tone-bg); color: var(--tone); outline: none; }
+.acomp-menu__item:disabled { opacity: .4; cursor: not-allowed; }
+.acomp-menu__item.is-atual { font-weight: 600; }
+.acomp-menu__item.is-atual::after { content: '✓'; margin-left: auto; color: var(--tone); }
+.acomp-menu__cor { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--tone); }
+.acomp-menu__dica { display: grid; gap: 3px; margin: 6px 0 0; padding: 8px 8px 2px; border-top: 1px solid var(--border-soft); font-size: 11px; line-height: 1.4; color: var(--muted); }
+.acomp-menu__dica kbd {
+  padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-alt);
+  font: inherit; font-size: 10px; font-weight: 600; color: var(--ink);
+}
+
+/* Janela "Não aplicáveis": setores nas linhas, normativas nas colunas. */
+.modal--xwide { width: min(1200px, calc(100% - 24px)); }
+.acomp-na__regra { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 var(--space-3); }
+.acomp-na__wrap { max-height: 60vh; }
+.acomp-na { border-collapse: separate; border-spacing: 0; font-size: var(--text-xs); }
+.acomp-na th, .acomp-na td { padding: 4px 6px; border-bottom: 1px solid var(--border-soft); background: var(--surface); text-align: center; }
+.acomp-na thead th { position: sticky; top: 0; z-index: 2; vertical-align: bottom; width: 84px; min-width: 84px; font-weight: 600; color: var(--ink-strong); }
+.acomp-na thead th span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
+.acomp-na .acomp-fixa { position: sticky; left: 0; z-index: 1; min-width: 200px; text-align: left; border-right: 1px solid var(--border); }
+.acomp-na thead .acomp-fixa { z-index: 3; }
+.acomp-na tbody th { font-weight: 600; color: var(--ink-strong); }
+.acomp-na tbody th small { display: block; font-weight: 400; color: var(--muted); }
+.acomp-na .acomp-na__loja > * { background: var(--surface-alt); }
+.acomp-na .acomp-na__loja > td.is-pend, .acomp-na td.is-pend { background: var(--yellow-bg); }
+.acomp-na input { width: 16px; height: 16px; accent-color: var(--gray); cursor: pointer; }
+.acomp-na input:disabled { cursor: not-allowed; }
+
 /* ── TEMA ESCURO: ajustes que os tokens não cobrem ──────── */
 /* Logos com traço branco no lugar do preto (versões em logo.html). */
 [data-theme="dark"] .brand-logo { background-image: var(--logo-qrz-escuro); }
@@ -1282,6 +1487,7 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-checklist" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="m7 8.5 1.5 1.5L11 7.5M7 15l1.5 1.5L11 14M13.5 9h4M13.5 15.5h4"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
 </svg>
 
@@ -1479,6 +1685,9 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
       </button>
       <button class="tab" role="tab" id="aba-normativas" aria-controls="painel-normativas" data-aba="normativas" hidden>
         <svg class="icon icon--sm"><use href="#i-shield"></use></svg>Normativas obrigatórias
+      </button>
+      <button class="tab" role="tab" id="aba-acompanhamento" aria-controls="painel-acompanhamento" data-aba="acompanhamento" hidden>
+        <svg class="icon icon--sm"><use href="#i-checklist"></use></svg>Acompanhamento normativas<span class="tab__badge" id="seloAcomp" hidden></span>
       </button>
       <button class="tab" role="tab" id="aba-perfis" aria-controls="painel-perfis" data-aba="perfis" hidden>
         <svg class="icon icon--sm"><use href="#i-settings"></use></svg>Perfis<span class="tab__badge" id="seloPerfis" hidden></span>
@@ -1680,14 +1889,60 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
       <div id="normativasConteudo"></div>
     </section>
 
+    <!-- Acompanhamento normativas: status de cada funcionário em cada normativa,
+         por loja e mês (app_acompanhamento). Marcações e situações ficam pendentes
+         até "Salvar alterações" (barra no rodapé). Filtros e busca ficam fora das
+         áreas redesenhadas para não perder o foco enquanto se digita. -->
+    <section class="panel" role="tabpanel" id="painel-acompanhamento" aria-labelledby="aba-acompanhamento" hidden>
+      <header class="hours-head acomp-head">
+        <h2 class="hours-head__title">Acompanhamento normativas</h2>
+        <div class="acomp-head__acoes">
+          <!-- Baixar planilha, Baixar modelo e Importar planilha (app_acompanhamento_planilha). -->
+          <div class="acomp-head__planilha" id="acompPlanilhaAcoes"></div>
+          <button type="button" class="btn btn--secondary btn--sm" id="btnAcompNa" data-action="acomp-na" hidden>Não aplicáveis</button>
+          <button type="button" class="btn btn--secondary btn--sm" id="btnAcompNormativa" data-action="acomp-normativa" hidden>Nova normativa</button>
+          <button type="button" class="btn btn--primary btn--sm" id="btnAcompNovoFunc" data-action="acomp-novo-func" hidden>
+            <svg class="icon icon--sm"><use href="#i-plus"></use></svg>Novo funcionário</button>
+        </div>
+      </header>
+      <div class="toolbar acomp-toolbar">
+        <label class="inline-select">Unidade
+          <select id="acompLoja"></select>
+        </label>
+        <div class="acomp-mes" role="group" aria-label="Mês">
+          <button type="button" class="btn btn--ghost btn--icon btn--sm" data-action="acomp-mes" data-passo="-1" aria-label="Mês anterior"><svg class="icon icon--sm"><use href="#i-left"></use></svg></button>
+          <label class="inline-select"><span class="sr-only">Mês</span>
+            <select id="acompMes"></select>
+          </label>
+          <button type="button" class="btn btn--ghost btn--icon btn--sm" data-action="acomp-mes" data-passo="1" aria-label="Próximo mês"><svg class="icon icon--sm"><use href="#i-right"></use></svg></button>
+        </div>
+        <label class="inline-select">Setor
+          <select id="acompSetor"></select>
+        </label>
+        <label class="search acomp-toolbar__busca">
+          <span class="sr-only">Buscar funcionário</span>
+          <svg class="icon"><use href="#i-search"></use></svg>
+          <input type="search" id="busca-acomp" placeholder="Buscar por nome ou cargo" autocomplete="off">
+        </label>
+      </div>
+      <div id="acompResumo"></div>
+      <div id="acompConteudo"></div>
+      <div class="acomp-barra" id="acompBarra" role="region" aria-label="Seleção e alterações não salvas" hidden></div>
+    </section>
+
     <!-- Perfis: permissões de cada cargo da aba Perfis (app_perfis). Mestre-detalhe:
          cargos à esquerda, permissões do cargo escolhido à direita. As mudanças ficam
          pendentes até "Salvar alterações" (barra no rodapé). Busca e filtros ficam
          fora das áreas redesenhadas para não perder o foco enquanto se digita. -->
     <section class="panel" role="tabpanel" id="painel-perfis" aria-labelledby="aba-perfis" hidden>
-      <header class="hours-head">
-        <h2 class="hours-head__title">Perfis</h2>
-        <p class="hint perfis-intro">Permissões de cada cargo da aba Perfis. Ligue e desligue o que precisar e clique em <strong>Salvar alterações</strong>: a mudança vale para todas as contas do cargo.</p>
+      <header class="hours-head perfis-head">
+        <div>
+          <h2 class="hours-head__title">Perfis</h2>
+          <p class="hint perfis-intro">Permissões de cada cargo. Ligue e desligue o que precisar e clique em <strong>Salvar alterações</strong>: a mudança vale para todas as contas do cargo.</p>
+        </div>
+        <button type="button" class="btn btn--secondary" id="btnNovoPerfil" data-action="novo-perfil">
+          <svg class="icon"><use href="#i-plus"></use></svg>Novo cargo
+        </button>
       </header>
       <div class="perfis-layout">
         <nav class="perfis-cargos" aria-label="Cargos">
@@ -2134,6 +2389,137 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
 </dialog>
 
 <!-- ════════════════════════════════════════════════════════
+     JANELAS: ACOMPANHAMENTO NORMATIVAS (app_acompanhamento)
+═════════════════════════════════════════════════════════ -->
+<dialog class="modal" id="dlgAcompFuncionario" aria-labelledby="dlgAcompFuncionarioTitulo" data-confirmar-fechamento>
+  <form class="modal__box" id="formAcompFuncionario" novalidate>
+    <header class="modal__header">
+      <h2 class="modal__title" id="dlgAcompFuncionarioTitulo">Novo funcionário</h2>
+      <button type="button" class="modal__close" data-action="fechar-modal" aria-label="Fechar"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </header>
+    <div class="modal__body">
+      <div id="alertaAcompFuncionario"></div>
+      <input type="hidden" id="acompFuncId">
+      <div class="field">
+        <span class="field__label">Unidade</span>
+        <div class="readonly-value" id="acompFuncLoja"></div>
+      </div>
+      <div class="field">
+        <label for="acompFuncNome">Nome completo<span class="req" aria-hidden="true">*</span></label>
+        <input type="text" id="acompFuncNome" maxlength="120" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="acompFuncCargo">Cargo<span class="req" aria-hidden="true">*</span></label>
+        <input type="text" id="acompFuncCargo" list="acompCargosLista" maxlength="120" autocomplete="off" aria-describedby="acompFuncCargoHint">
+        <datalist id="acompCargosLista"></datalist>
+        <p class="hint" id="acompFuncCargoHint">Escolha um cargo da lista ou digite um novo: ele fica guardado e passa a ser sugerido em todas as lojas.</p>
+      </div>
+      <div class="field">
+        <label for="acompFuncSetor">Setor<span class="req" aria-hidden="true">*</span></label>
+        <select id="acompFuncSetor"></select>
+      </div>
+      <div class="field">
+        <label for="acompFuncAdmissao">Admissão <span class="hint">(opcional)</span></label>
+        <input type="date" id="acompFuncAdmissao">
+      </div>
+    </div>
+    <footer class="modal__footer">
+      <button type="button" class="btn btn--ghost" data-action="fechar-modal">Cancelar</button>
+      <button type="submit" class="btn btn--primary" id="btnAcompFuncSalvar">Salvar</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="modal modal--xwide" id="dlgAcompNa" aria-labelledby="dlgAcompNaTitulo" data-confirmar-fechamento>
+  <div class="modal__box">
+    <header class="modal__header">
+      <h2 class="modal__title" id="dlgAcompNaTitulo">Não aplicáveis</h2>
+      <button type="button" class="modal__close" data-action="fechar-modal" aria-label="Fechar"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </header>
+    <div class="modal__body">
+      <div id="alertaAcompNa"></div>
+      <div id="acompNaConteudo"></div>
+    </div>
+    <footer class="modal__footer">
+      <button type="button" class="btn btn--ghost" data-action="fechar-modal">Cancelar</button>
+      <button type="button" class="btn btn--primary" id="btnAcompNaSalvar" data-action="acomp-na-salvar" disabled>Salvar</button>
+    </footer>
+  </div>
+</dialog>
+
+<dialog class="modal modal--wide" id="dlgAcompImportacao" aria-labelledby="dlgAcompImportacaoTitulo" data-confirmar-fechamento>
+  <div class="modal__box">
+    <header class="modal__header">
+      <h2 class="modal__title" id="dlgAcompImportacaoTitulo">Revisar planilha</h2>
+      <button type="button" class="modal__close" data-action="fechar-modal" aria-label="Fechar"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </header>
+    <div class="modal__body">
+      <div id="alertaAcompImportacao"></div>
+      <div id="acompImportacaoConteudo"></div>
+    </div>
+    <footer class="modal__footer">
+      <button type="button" class="btn btn--ghost" data-action="fechar-modal">Cancelar</button>
+      <button type="button" class="btn btn--primary" id="btnAcompImportar" data-action="acomp-confirmar-importacao">Gravar planilha</button>
+    </footer>
+  </div>
+</dialog>
+
+<dialog class="modal modal--narrow" id="dlgAcompNormativa" aria-labelledby="dlgAcompNormativaTitulo" data-confirmar-fechamento>
+  <form class="modal__box" id="formAcompNormativa" novalidate>
+    <header class="modal__header">
+      <h2 class="modal__title" id="dlgAcompNormativaTitulo">Nova normativa</h2>
+      <button type="button" class="modal__close" data-action="fechar-modal" aria-label="Fechar"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </header>
+    <div class="modal__body">
+      <div id="alertaAcompNormativa"></div>
+      <div class="field">
+        <label for="acompNormativaNome">Normativa<span class="req" aria-hidden="true">*</span></label>
+        <input type="text" id="acompNormativaNome" list="acompNormativasLista" maxlength="120" autocomplete="off" aria-describedby="acompNormativaHint">
+        <datalist id="acompNormativasLista"></datalist>
+        <p class="hint" id="acompNormativaHint">Vale para todas as lojas: entra como nova coluna, pendente para todos. Os temas de treinamento do catálogo aparecem como sugestão.</p>
+      </div>
+    </div>
+    <footer class="modal__footer">
+      <button type="button" class="btn btn--ghost" data-action="fechar-modal">Cancelar</button>
+      <button type="submit" class="btn btn--primary" id="btnAcompNormativaSalvar">Criar normativa</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- ════════════════════════════════════════════════════════
+     JANELA: CARGO NOVO (tela Perfis, app_perfis)
+═════════════════════════════════════════════════════════ -->
+<dialog class="modal modal--narrow" id="dlgPerfilNovo" aria-labelledby="dlgPerfilNovoTitulo" data-confirmar-fechamento>
+  <form class="modal__box" id="formPerfilNovo" novalidate>
+    <header class="modal__header">
+      <h2 class="modal__title" id="dlgPerfilNovoTitulo">Novo cargo</h2>
+      <button type="button" class="modal__close" data-action="fechar-modal" aria-label="Fechar"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </header>
+    <div class="modal__body">
+      <div id="alertaPerfilNovo"></div>
+      <div class="field">
+        <label for="perfilNovoNome">Nome do cargo<span class="req" aria-hidden="true">*</span></label>
+        <input type="text" id="perfilNovoNome" maxlength="60" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="perfilNovoOrigem">Copiar permissões de</label>
+        <select id="perfilNovoOrigem" aria-describedby="perfilNovoOrigemHint"></select>
+        <p class="hint" id="perfilNovoOrigemHint">Começa igual ao cargo escolhido: permissões, quantidades e dias. Depois de criar, ajuste o que precisar e salve.</p>
+      </div>
+      <div class="field">
+        <label for="perfilNovoAbrangencia">Abrangência<span class="req" aria-hidden="true">*</span></label>
+        <select id="perfilNovoAbrangencia" aria-describedby="perfilNovoAbrangenciaHint"></select>
+        <p class="hint" id="perfilNovoAbrangenciaHint">Onde o cargo vê e atua: LOCAL (as unidades da pessoa), REGIONAL (as da regional) ou GLOBAL (todas).</p>
+      </div>
+    </div>
+    <footer class="modal__footer">
+      <button type="button" class="btn btn--ghost" data-action="fechar-modal">Cancelar</button>
+      <button type="submit" class="btn btn--primary" id="btnPerfilNovoCriar">Criar cargo</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- ════════════════════════════════════════════════════════
      JANELA: PONTOS DE ATENÇÃO
      (avisos dos selos ao lado do título do Calendário previsão e do
      Painel de horas, montados por app_calendar e app_hours)
@@ -2571,17 +2957,30 @@ async function comBotaoCarregando(botao, textoCarregando, fn) {
   }
 }
 
+// Uma chamada ao servidor que pode não voltar nunca (conexão caída no meio,
+// servidor travado) vira erro depois de "ms": o botão destrava e a pessoa
+// sabe o que houve. A chamada segue no servidor: quem usa confere depois se
+// gravou. O erro leva prazoEsgotado = true.
+function comPrazo(promessa, ms, mensagem) {
+  let temporizador;
+  const prazo = new Promise((_, rejeitar) => {
+    temporizador = setTimeout(() => rejeitar(Object.assign(new Error(mensagem), { prazoEsgotado: true })), ms);
+  });
+  return Promise.race([promessa, prazo]).finally(() => clearTimeout(temporizador));
+}
+
 // Ação sobre um registro: confirma (quando há confirmação), chama o servidor
 // com o botão travado (um clique duplo não dispara duas vezes), avisa e
 // recarrega o painel. chamada devolve a resposta, ou null quando a pessoa
 // desiste no meio (nada foi gravado). aoConcluir(resposta), opcional, roda
 // antes do aviso; devolvendo false, o aviso e a recarga ficam por conta dele.
-// Devolve a resposta, ou null quando nada foi feito.
-async function executarAcao({ confirmacao, botao, chamada, aoConcluir }) {
+// textoBotao: o que o botão diz enquanto espera (vazio = só o círculo, para
+// botões de ícone). Devolve a resposta, ou null quando nada foi feito.
+async function executarAcao({ confirmacao, botao, textoBotao = '', chamada, aoConcluir }) {
   if (confirmacao && !(await confirmar(Object.assign({ rotuloCancelar: 'Cancelar' }, confirmacao)))) return null;
   const sessao = state.sessao;
   try {
-    const resposta = await (botao ? comBotaoCarregando(botao, '', chamada) : chamada());
+    const resposta = await (botao ? comBotaoCarregando(botao, textoBotao, chamada) : chamada());
     if (!resposta || sessao !== state.sessao) return null;
     if (aoConcluir && aoConcluir(resposta) === false) return resposta;
     toast(resposta.mensagem);
@@ -3583,6 +3982,11 @@ const podePreverHoras = () => pode('acessaCalendario') && pode('adicionaHorasPre
 const podeRelacionarTemas = () => pode('acessaCalendario') && pode('relacionaTemasCalendario');
 // Tela Perfis: liga e desliga as permissões dos cargos (ver Perfis.gs).
 const podeVerPerfis = () => pode('telaPerfis');
+// Tela Acompanhamento normativas (ver Acompanhamento.gs): ver, marcar
+// status e cuidar dos funcionários, e definir N/A e criar normativas.
+const podeVerAcompanhamento = () => pode('acessaAcompanhamento');
+const podeEditarAcompanhamento = () => podeVerAcompanhamento() && pode('editaAcompanhamento');
+const podeConfigurarAcompanhamento = () => podeVerAcompanhamento() && pode('configuraAcompanhamento');
 
 // O que cada coluna de marcar da aba Perfis permite, com o mesmo texto em
 // "Minhas permissões" (gruposDePermissoes em app_auth) e na tela Perfis
@@ -3624,6 +4028,9 @@ const TEXTOS_PERMISSAO = Object.freeze({
   excluiPrevistasGeral: 'Excluir qualquer linha do calendário, de todas as unidades, dentro do prazo',
   excluiPrevistasProprias: 'Excluir as linhas que você incluiu no calendário, dentro do prazo',
   visualizaNormativas: 'Ver os treinamentos obrigatórios de cada setor',
+  acessaAcompanhamento: 'Ver o acompanhamento de normativas das unidades ao seu alcance',
+  editaAcompanhamento: 'Marcar status no acompanhamento e cadastrar, editar e desativar funcionários',
+  configuraAcompanhamento: 'Definir as normativas não aplicáveis (N/A) e criar normativas no acompanhamento',
   editaPropriosDados: 'Editar os próprios dados (nome, login e senha)',
   telaPerfis: 'Ver a tela Perfis e ligar e desligar as permissões dos cargos'
 });
@@ -4001,7 +4408,8 @@ function limparSessao() {
   $('situacao-correcoes').value = 'abertas';
   $('envolvimento-correcoes').value = '';
   ['avisosCorrecoes', 'avisosUsuarios'].forEach(id => definirHtml($(id), ''));
-  ['seloCorrecoes', 'seloUsuarios', 'seloPerfis'].forEach(id => { $(id).hidden = true; });
+  ['seloCorrecoes', 'seloUsuarios', 'seloPerfis', 'seloAcomp'].forEach(id => { $(id).hidden = true; });
+  restaurarAcompanhamento();
   reiniciarAvisosCorrecao();
   Object.keys(listas).forEach(nome => {
     $('lista-' + nome).innerHTML = '';
@@ -4119,6 +4527,11 @@ function gruposDePermissoes(u) {
     ]],
     ['Normativas obrigatórias', [
       [t.visualizaNormativas, p.visualizaNormativas]
+    ]],
+    ['Acompanhamento normativas', [
+      [t.acessaAcompanhamento, p.acessaAcompanhamento],
+      [t.editaAcompanhamento, p.acessaAcompanhamento && p.editaAcompanhamento],
+      [t.configuraAcompanhamento, p.acessaAcompanhamento && p.configuraAcompanhamento]
     ]],
     ['Minha conta', [
       [t.editaPropriosDados, p.editaPropriosDados]
@@ -10235,6 +10648,10 @@ on('keydown', '#painel-normativas', (el, evento) => {
 // pedia confirmação, o que deixava lento mudar várias permissões e não
 // dava para desfazer. "Descartar" volta ao que está na planilha.
 // As demais colunas (abrangência, quantidades, dias) aparecem só para leitura.
+// "Novo cargo" cria uma linha na aba (criarPerfil_ em Perfis.gs).
+// O título da coluna da planilha só aparece para o cargo PERFIL_VE_COLUNAS
+// (Config.gs): o servidor manda mostraColunas.
+// Cargos: Suporte primeiro; depois GLOBAL > REGIONAL > LOCAL e, em cada um, pelo ID.
 // ============================================================
 
 // Permissões por assunto, na ordem de "Minhas permissões". Coluna de marcar
@@ -10248,6 +10665,7 @@ const GRUPOS_PERMISSOES_PERFIL = [
   ['Painel de horas', ['vePainelHoras', 'editaMetaHoras', 'editaColaboradores', 'marcaHorasDesatualizadas', 'visualizaAgrupamento', 'agrupaPainelHoras']],
   ['Calendário previsão', ['acessaCalendario', 'adicionaHorasPrevistas', 'relacionaTemasCalendario', 'excluiPrevistasGeral', 'excluiPrevistasProprias']],
   ['Normativas obrigatórias', ['visualizaNormativas']],
+  ['Acompanhamento normativas', ['acessaAcompanhamento', 'editaAcompanhamento', 'configuraAcompanhamento']],
   ['Minha conta', ['editaPropriosDados']],
   ['Administração', ['telaPerfis']]
 ];
@@ -10257,6 +10675,7 @@ const GRUPOS_PERMISSOES_PERFIL = [
 const REQUISITOS_PERMISSAO_PERFIL = (() => {
   const divide = [p => !!p.divisaoParticipantes && p.divisaoParticipantes !== ABRANGENCIA.LOCAL, 'divisaoParticipantes', 'REGIONAL ou GLOBAL'];
   const calendario = [p => p.acessaCalendario === true, 'acessaCalendario', 'ativa'];
+  const acompanhamento = [p => p.acessaAcompanhamento === true, 'acessaAcompanhamento', 'ativa'];
   return {
     cadastraTurmaDividida: divide,
     editaTurmaDivisao: divide,
@@ -10264,22 +10683,29 @@ const REQUISITOS_PERMISSAO_PERFIL = (() => {
     adicionaHorasPrevistas: calendario,
     relacionaTemasCalendario: calendario,
     excluiPrevistasGeral: calendario,
-    excluiPrevistasProprias: calendario
+    excluiPrevistasProprias: calendario,
+    editaAcompanhamento: acompanhamento,
+    configuraAcompanhamento: acompanhamento
   };
 })();
 
-// Colunas que não são de marcar (só leitura): o que cada uma decide e o
-// texto para quando está vazia.
+// Colunas que não são de marcar (só leitura): [nome na tela, o que decide,
+// texto para quando está vazia]. O título da coluna da planilha aparece só
+// para quem vê as colunas.
 const CONFIGURACOES_PERFIL = {
-  abrangencia: ['Onde o cargo vê e atua: LOCAL (as unidades da pessoa), REGIONAL (as da regional) ou GLOBAL (todas).', 'LOCAL'],
-  quantidadeLojas: ['Máximo de lojas ligadas a uma conta LOCAL.', 'Sem máximo'],
-  maximoAtivos: ['Contas ativas do cargo por loja (LOCAL), por regional (REGIONAL) ou no total (GLOBAL).', 'Sem limite'],
-  divisaoParticipantes: ['Até onde divide participantes numa turma: GLOBAL, REGIONAL ou LOCAL (não divide).', 'LOCAL (não divide)'],
-  visualizaUsuarios: ['Quem o cargo vê na aba Usuários.', 'Vale a abrangência'],
-  diasUteisPrazo: ['Até qual dia útil do mês seguinte ainda registra o mês anterior (0 = só no próprio mês).', 'Padrão'],
-  diaInicioCalendario: ['Janela de preenchimento do calendário. Os dois dias vazios = sem prazo; só um preenchido = travado.', 'Vazio'],
-  diaFimCalendario: ['Janela de preenchimento do calendário. Os dois dias vazios = sem prazo; só um preenchido = travado.', 'Vazio']
+  abrangencia: ['Abrangência', 'Onde o cargo vê e atua: LOCAL (as unidades da pessoa), REGIONAL (as da regional) ou GLOBAL (todas).', 'LOCAL'],
+  quantidadeLojas: ['Lojas por conta', 'Máximo de lojas ligadas a uma conta LOCAL.', 'Sem máximo'],
+  maximoAtivos: ['Contas ativas', 'Contas ativas do cargo por loja (LOCAL), por regional (REGIONAL) ou no total (GLOBAL).', 'Sem limite'],
+  divisaoParticipantes: ['Divisão de participantes', 'Até onde divide participantes numa turma: GLOBAL, REGIONAL ou LOCAL (não divide).', 'LOCAL (não divide)'],
+  visualizaUsuarios: ['Quem vê em Usuários', 'Quem o cargo vê na aba Usuários.', 'Vale a abrangência'],
+  diasUteisPrazo: ['Prazo de registro', 'Até qual dia útil do mês seguinte ainda registra o mês anterior (0 = só no próprio mês).', 'Padrão'],
+  diaInicioCalendario: ['Início do calendário', 'Janela de preenchimento do calendário. Os dois dias vazios = sem prazo; só um preenchido = travado.', 'Vazio'],
+  diaFimCalendario: ['Fim do calendário', 'Janela de preenchimento do calendário. Os dois dias vazios = sem prazo; só um preenchido = travado.', 'Vazio']
 };
+
+// Espera máxima pelo servidor ao gravar: passou disso, o botão destrava e a
+// tela recarrega para mostrar o que ficou na planilha.
+const PRAZO_GRAVACAO_PERFIS_MS = 90000;
 
 // Filtro "Mostrar": [valor, rótulo, a permissão entra?].
 const SITUACOES_PERMISSAO_PERFIL = [
@@ -10306,6 +10732,21 @@ const perfilDaTela = id => perfisDaTela().find(p => String(p.id) === String(id))
 const colunaDaTela = chave => colunasDaTela().find(c => c.chave === chave) || null;
 const tituloColunaPerfil = chave => (colunaDaTela(chave) || {}).titulo || chave;
 const textoPermissaoPerfil = chave => TEXTOS_PERMISSAO[chave] || tituloColunaPerfil(chave);
+// Só o cargo PERFIL_VE_COLUNAS (Config.gs) vê o título das colunas da aba Perfis.
+const veColunasPerfis = () => !!(state.perfisConfig && state.perfisConfig.mostraColunas);
+// Nome de um campo ou permissão nos avisos: o título da coluna só para quem vê as colunas.
+const nomeCampoPerfil = chave => veColunasPerfis() ? tituloColunaPerfil(chave)
+  : (CONFIGURACOES_PERFIL[chave] || [])[0] || textoPermissaoPerfil(chave);
+
+// O cargo Suporte sempre em primeiro. Mesmo nome de PERFIL_VE_COLUNAS (Config.gs):
+// renomeou o cargo na planilha, mude nos dois.
+const CARGO_PRIMEIRO_PERFIS = 'Suporte';
+const ehCargoPrimeiro = perfil => chaveNomeCargo(perfil.nome) === chaveNomeCargo(CARGO_PRIMEIRO_PERFIS);
+// Depois dele, GLOBAL, REGIONAL e LOCAL (vazia conta como LOCAL); no mesmo nível, pelo ID.
+const nivelPerfil = perfil => NIVEL_ABRANGENCIA[perfil.abrangencia] || NIVEL_ABRANGENCIA.LOCAL;
+const ordenarPerfis = perfis => [...perfis].sort((a, b) =>
+  ehCargoPrimeiro(b) - ehCargoPrimeiro(a) ||
+  nivelPerfil(b) - nivelPerfil(a) || (Number(a.id) - Number(b.id)) || compararNomes(String(a.id), String(b.id)));
 const ehProprioCargo = perfil => !!(state.usuario && state.usuario.perfil && String(state.usuario.perfil.id) === String(perfil.id));
 const permissoesExistentes = () => colunasDaTela().filter(c => c.tipo === 'permissao' && c.existe).map(c => c.chave);
 
@@ -10348,7 +10789,10 @@ function limparPendentesObsoletosPerfis() {
 // Por que a permissão não pode ser alterada ('' = pode). O servidor confere de novo.
 function motivoTravaPermissao(perfil, chave) {
   const coluna = colunaDaTela(chave);
-  if (!coluna.existe) return `A coluna "${coluna.titulo}" não existe na aba Perfis. Crie a coluna na planilha para usar esta permissão.`;
+  if (!coluna.existe) {
+    return veColunasPerfis() ? `A coluna "${coluna.titulo}" não existe na aba Perfis. Crie a coluna na planilha para usar esta permissão.`
+      : 'Esta permissão ainda não está na planilha. Peça ao suporte para incluí-la.';
+  }
   if (chave === 'telaPerfis' && valorSalvoPerfil(perfil, chave) && ehProprioCargo(perfil)) return 'Você não pode tirar esta permissão do seu próprio cargo.';
   return '';
 }
@@ -10357,7 +10801,7 @@ function avisoRequisitoPerfil(perfil, chave) {
   const requisito = REQUISITOS_PERMISSAO_PERFIL[chave];
   const efetivo = perfilComPendentes(perfil);
   if (!requisito || efetivo[chave] !== true || requisito[0](efetivo)) return '';
-  return `Sem efeito por enquanto: precisa de "${tituloColunaPerfil(requisito[1])}" ${requisito[2]}.`;
+  return `Sem efeito por enquanto: precisa de "${nomeCampoPerfil(requisito[1])}" ${requisito[2]}.`;
 }
 
 // Grupos com as permissões que o servidor mandou; as que não estão em
@@ -10376,7 +10820,7 @@ function gruposVisiveisPerfil(perfil) {
   const termo = normStr(filtroPerfis.busca);
   const situacao = SITUACOES_PERMISSAO_PERFIL.find(s => s[0] === filtroPerfis.situacao) || SITUACOES_PERMISSAO_PERFIL[0];
   const passa = chave => situacao[2](valorAtualPerfil(perfil, chave)) &&
-    (!termo || normStr(textoPermissaoPerfil(chave) + ' ' + tituloColunaPerfil(chave)).includes(termo));
+    (!termo || normStr(textoPermissaoPerfil(chave) + (veColunasPerfis() ? ' ' + tituloColunaPerfil(chave) : '')).includes(termo));
   return gruposPermissoesPerfil().map(([titulo, itens]) => [titulo, itens.filter(passa)]).filter(([, itens]) => itens.length);
 }
 
@@ -10406,7 +10850,7 @@ function renderCargosPerfis(perfis, existentes) {
 
 function valorConfiguracaoPerfil(perfil, coluna) {
   const valor = perfil[coluna.chave];
-  const vazio = (CONFIGURACOES_PERFIL[coluna.chave] || [])[1] || 'Vazio';
+  const vazio = (CONFIGURACOES_PERFIL[coluna.chave] || [])[2] || 'Vazio';
   if (valor === null || valor === undefined || valor === '') return vazio;
   if (coluna.tipo === 'dia' && valor === 0) return 'Inválido (use 1 a 31)';
   return String(valor);
@@ -10434,12 +10878,12 @@ function htmlConfiguracoesPerfil(perfil) {
       </summary>
       <dl class="perfis-config__grid">${colunas.map(c => `
         <div class="perfis-config__item">
-          <dt>${esc(c.titulo)}</dt>
+          <dt>${esc(nomeCampoPerfil(c.chave))}</dt>
           <dd>${esc(valorConfiguracaoPerfil(perfil, c))}</dd>
-          ${CONFIGURACOES_PERFIL[c.chave] ? `<small>${esc(CONFIGURACOES_PERFIL[c.chave][0])}</small>` : ''}
+          ${CONFIGURACOES_PERFIL[c.chave] ? `<small>${esc(CONFIGURACOES_PERFIL[c.chave][1])}</small>` : ''}
         </div>`).join('')}
       </dl>
-      <p class="hint">Só leitura: estes campos mudam direto na aba Perfis da planilha.</p>
+      <p class="hint">Só leitura: estes campos mudam direto na planilha.</p>
     </details>`;
 }
 
@@ -10485,18 +10929,19 @@ function htmlPermissaoPerfil(perfil, chave) {
   const trava = motivoTravaPermissao(perfil, chave);
   const aviso = avisoRequisitoPerfil(perfil, chave);
   const id = 'perm-' + chave;
+  const veColunas = veColunasPerfis();
   return `
     <li class="perm-row${pendente ? ' is-pendente' : ''}${trava ? ' is-travada' : ''}">
       <div class="perm-row__text">
         <label class="perm-row__label" for="${id}">${esc(textoPermissaoPerfil(chave))}</label>
-        <span class="perm-row__coluna" id="${id}-coluna">Coluna: ${esc(coluna.titulo)}</span>
+        ${veColunas ? `<span class="perm-row__coluna" id="${id}-coluna">Coluna: ${esc(coluna.titulo)}</span>` : ''}
         ${trava ? `<span class="perm-row__nota">${icone('info', 'icon--sm')}${esc(trava)}</span>` : ''}
         ${aviso ? `<span class="perm-row__nota perm-row__nota--aviso">${icone('warning', 'icon--sm')}${esc(aviso)}</span>` : ''}
       </div>
       <div class="perm-row__controle">
         ${pendente ? '<span class="tag tone-yellow perm-row__tag">Não salvo</span>' : ''}
         <span class="perm-row__estado" aria-hidden="true">${ativa ? 'Ativa' : 'Desativada'}</span>
-        <button type="button" class="switch" id="${id}" role="switch" aria-checked="${ativa}" aria-describedby="${id}-coluna"
+        <button type="button" class="switch" id="${id}" role="switch" aria-checked="${ativa}"${veColunas ? ` aria-describedby="${id}-coluna"` : ''}
           data-action="alternar-permissao-perfil" data-chave="${esc(chave)}"${trava ? ' disabled' : ''}></button>
       </div>
     </li>`;
@@ -10550,7 +10995,8 @@ function renderPerfis() {
     definirHtml($('perfisGrupos'), '<div class="records"><div class="skeleton"></div><div class="skeleton"></div></div>');
     return;
   }
-  const perfis = perfisDaTela();
+  const perfis = ordenarPerfis(perfisDaTela());
+  $('busca-perfis').placeholder = veColunasPerfis() ? 'Buscar permissão ou coluna' : 'Buscar permissão';
   if (!perfis.length) {
     definirHtml($('perfisCargosLista'), '');
     definirHtml($('perfisCabecalho'), '');
@@ -10641,6 +11087,19 @@ function htmlResumoAlteracoesPerfis(lista) {
     </section>`).join('')}</div>`;
 }
 
+// Gravação com espera máxima (comPrazo em app_core): sem resposta a tempo, o
+// botão destrava e a tela recarrega para mostrar o que ficou na planilha (a
+// pendência que chegou a ser gravada some sozinha: limparPendentesObsoletosPerfis).
+async function gravarComPrazoPerfis(chamada) {
+  try {
+    return await comPrazo(chamada, PRAZO_GRAVACAO_PERFIS_MS,
+      'O servidor não respondeu a tempo. A tela foi recarregada: confira se a mudança ficou gravada antes de tentar de novo.');
+  } catch (erro) {
+    if (erro.prazoEsgotado) carregarPainel({ silencioso: true });
+    throw erro;
+  }
+}
+
 acoes['salvar-perfis'] = el => {
   const lista = [...perfisPendentes].map(([k, valor]) => {
     const [idPerfil, chave] = k.split('|');
@@ -10651,14 +11110,15 @@ acoes['salvar-perfis'] = el => {
   executarAcao({
     confirmacao: {
       titulo: 'Salvar alterações?',
-      texto: 'As permissões abaixo serão gravadas na aba Perfis e valem para todas as contas de cada cargo' +
+      texto: 'As permissões abaixo serão gravadas na planilha e valem para todas as contas de cada cargo' +
         (incluiProprio ? ', inclusive a sua.' : '.'),
       html: htmlResumoAlteracoesPerfis(lista),
       rotuloOk: 'Salvar ' + plural(lista.length, 'alteração', 'alterações'),
       rotuloCancelar: 'Voltar'
     },
     botao: el,
-    chamada: () => apiOk('alterarPermissoesPerfis', state.usuario.login, state.senha, lista),
+    textoBotao: 'Salvando…',
+    chamada: () => gravarComPrazoPerfis(apiOk('alterarPermissoesPerfis', state.usuario.login, state.senha, lista)),
     aoConcluir: resposta => {
       (resposta.alteradas || []).forEach(a => {
         const perfil = perfilDaTela(a.idPerfil);
@@ -10691,11 +11151,1506 @@ acoes['descartar-perfis'] = async () => {
   toast('Alterações descartadas.', 'info');
 };
 
+// ── CARGO NOVO ──────────────────────────────────────────────
+// Nome comparado como no servidor (chaveNomePerfil_): sem acentos,
+// maiúsculas e o "(a)" do feminino.
+const chaveNomeCargo = nome => normStr(String(nome || '').replace(/\([^)]*\)/g, ' ')).replace(/\s+/g, ' ');
+
+acoes['novo-perfil'] = () => {
+  if (!state.perfisConfig) return;
+  $('formPerfilNovo').reset();
+  limparAlerta('alertaPerfilNovo');
+  definirHtml($('perfilNovoAbrangencia'), opcoes([ABRANGENCIA.LOCAL, ABRANGENCIA.REGIONAL, ABRANGENCIA.GLOBAL].map(a => [a, a]), ABRANGENCIA.LOCAL));
+  definirHtml($('perfilNovoOrigem'), opcoes([['', 'Nenhum: todas as permissões desativadas']]
+    .concat(ordenarPerfis(perfisDaTela()).map(p => [String(p.id), `${p.nome} (${p.abrangencia || ABRANGENCIA.LOCAL})`])), ''));
+  abrirModal('dlgPerfilNovo');
+  $('perfilNovoNome').focus();
+};
+
+// Ao escolher o cargo de origem, a abrangência acompanha (dá para trocar depois).
+on('change', '#perfilNovoOrigem', el => {
+  const origem = perfilDaTela(el.value);
+  if (origem) $('perfilNovoAbrangencia').value = origem.abrangencia || ABRANGENCIA.LOCAL;
+});
+
+on('submit', '#formPerfilNovo', async () => {
+  const campo = $('perfilNovoNome');
+  const nome = campo.value.replace(/\s+/g, ' ').trim();
+  if (!nome) {
+    mostrarAlerta('alertaPerfilNovo', 'Informe o nome do cargo.');
+    return marcarCampoInvalido(campo, 'alertaPerfilNovo');
+  }
+  const repetido = perfisDaTela().find(p => chaveNomeCargo(p.nome) === chaveNomeCargo(nome));
+  if (repetido) {
+    mostrarAlerta('alertaPerfilNovo', `Já existe o cargo "${repetido.nome}".`);
+    return marcarCampoInvalido(campo, 'alertaPerfilNovo');
+  }
+  const dados = { nome, abrangencia: $('perfilNovoAbrangencia').value, copiarDe: $('perfilNovoOrigem').value };
+  const sessao = state.sessao;
+  try {
+    const resposta = await comBotaoCarregando($('btnPerfilNovoCriar'), 'Criando…', () =>
+      gravarComPrazoPerfis(apiOk('criarPerfil', state.usuario.login, state.senha, dados)));
+    if (sessao !== state.sessao) return;
+    fecharModal('dlgPerfilNovo');
+    // Já na tela, sem esperar a recarga: o cargo novo fica escolhido.
+    // (Uma recarga automática no meio do caminho pode já ter trazido o cargo.)
+    const novo = (lista, perfil) => { if (perfil && !lista.some(p => String(p.id) === String(perfil.id))) lista.push(perfil); };
+    novo(state.perfisConfig.perfis, resposta.perfil);
+    novo(state.perfis, resposta.perfilPublico);
+    Object.assign(filtroPerfis, { id: String(resposta.perfil.id), busca: '', situacao: '' });
+    $('busca-perfis').value = '';
+    renderPerfisMantendoFoco(`#perfisCargosLista [data-id="${CSS.escape(String(resposta.perfil.id))}"]`);
+    toast(resposta.mensagem);
+    registrarGravacaoPropria(resposta);
+  } catch (e) {
+    if (sessao === state.sessao) mostrarAlerta('alertaPerfilNovo', e.message);
+  }
+});
+
 // Fechar ou atualizar a página com alterações não salvas: o navegador pergunta antes.
 window.addEventListener('beforeunload', evento => {
   if (!perfisPendentes.size) return;
   evento.preventDefault();
   evento.returnValue = '';
+});
+</script>
+
+<script>
+// ============================================================
+// app_acompanhamento — tela Acompanhamento normativas (ver Acompanhamento.gs).
+// Uma grade por loja e mês: uma linha por funcionário (agrupados por setor)
+// e uma coluna por normativa. O nome fica fixo ao rolar para os lados.
+//
+// MARCAR: clicar numa célula abre, ao lado dela, o menu com os status.
+// Como numa planilha, Ctrl (⌘) + clique junta células e Shift + clique
+// seleciona um intervalo; a caixinha de cada normativa na linha do setor
+// soma a coluna daquele setor (os funcionários visíveis): treinamento é
+// aplicado por setor, não para a loja toda de uma vez. Um status do menu vale para todas as
+// selecionadas. INSS e Suspenso são individuais: só ficam disponíveis com
+// células de um funcionário só.
+// N/A: a normativa não se aplica ao setor (ou à loja toda), definido em "Não
+// aplicáveis". A célula N/A fica travada na grade: só muda na base.
+//
+// As marcações e as mudanças de situação (desativar/reativar) ficam
+// PENDENTES (amarelas) até "Salvar alterações": uma confirmação e uma
+// gravação em lote, como na tela Perfis. Cadastro e edição de funcionário,
+// N/A e normativa nova gravam na hora, cada um na sua janela.
+// ============================================================
+
+// A mesma lista existe no servidor (ACOMPANHAMENTO.STATUS em Config.gs).
+const STATUS_ACOMP = [
+  { valor: 'REALIZADO', rotulo: 'Realizado', curto: 'Realizado', classe: 'st-realizado', emLote: true },
+  { valor: 'PENDENTE', rotulo: 'Pendente', curto: 'Pendente', classe: 'st-pendente', emLote: true },
+  { valor: 'FÉRIAS', rotulo: 'Férias', curto: 'Férias', classe: 'st-ferias', emLote: true },
+  { valor: 'INDISPONÍVEL', rotulo: 'Indisponível', curto: 'Indisp.', classe: 'st-indisponivel', emLote: true },
+  { valor: 'INSS', rotulo: 'INSS', curto: 'INSS', classe: 'st-inss', emLote: false },
+  { valor: 'SUSPENSO', rotulo: 'Suspenso', curto: 'Suspenso', classe: 'st-suspenso', emLote: false }
+];
+const STATUS_PADRAO_ACOMP = 'PENDENTE';
+// Não é status de marcar: vem de "Não aplicáveis". Não conta no % realizado (nem como aplicável).
+const NA_ACOMP = { valor: 'N/A', rotulo: 'Não aplicável', curto: 'N/A', classe: 'st-na' };
+const STATUS_NA_ACOMP = NA_ACOMP.valor;
+const MESES_HISTORICO_ACOMP = 24;
+const DESATIVADO_ACOMP = 'DESATIVADO';
+const TEXTO_REGRA_NA = 'N/A vale para todos do setor (ou da loja toda), inclusive funcionários novos, e fica travado na grade. Ao tirar o N/A, volta a valer a última marcação de cada um (ou Pendente).';
+
+const acomp = {
+  lojaId: '', mes: '', setor: '', busca: '',
+  dados: null, pedido: 0,
+  // Contexto ("loja|mês") da carga em andamento e do último erro.
+  carregandoDe: '', erro: '', erroDe: '',
+  // Índices montados a cada carga (indexarAcomp).
+  naoAplicavel: new Set(), setorPorId: new Map(), funcionarioPorId: new Map(),
+  // Seleção: chaves "idFuncionario|idNormativa". ancora: última célula clicada
+  // (início do Shift + clique). menuAncora: seletor do elemento ao lado do qual o menu abre.
+  selecao: new Set(), ancora: '', menuAncora: '',
+  // Pendentes: "idFuncionario|idNormativa" => status; idFuncionario => ativo (true/false).
+  pendentes: new Map(), situacoes: new Map(),
+  desativadosAbertos: false,
+  // Janela de N/A: "idSetor|idNormativa" ('' = loja toda) => marcado, só o que mudou.
+  naEdicao: new Map()
+};
+
+function restaurarAcompanhamento() {
+  Object.assign(acomp, { lojaId: '', mes: '', setor: '', busca: '', dados: null, carregandoDe: '', erro: '', erroDe: '', desativadosAbertos: false, ancora: '', menuAncora: '' });
+  acomp.pedido++;
+  [acomp.selecao, acomp.pendentes, acomp.situacoes, acomp.naEdicao].forEach(c => c.clear());
+  if ($('acompMenu')) $('acompMenu').hidden = true;
+  $('busca-acomp').value = '';
+  atualizarSeloAcomp();
+}
+
+// ── DADOS ───────────────────────────────────────────────────
+const contextoAcomp = () => acomp.lojaId + '|' + acomp.mes;
+const statusAcompPorValor = valor => (valor === STATUS_NA_ACOMP ? NA_ACOMP : STATUS_ACOMP.find(s => s.valor === valor) || STATUS_ACOMP[1]);
+const chaveCelulaAcomp = (idFuncionario, idNormativa) => idFuncionario + '|' + idNormativa;
+// Depois da primeira carga, a lista é a do servidor (contagemLojas).
+function lojasAcomp() {
+  const doServidor = acomp.dados && acomp.dados.contagemLojas;
+  return lojasNoAlcance(state.usuario).filter(l => !doServidor || doServidor[String(l.id)] !== undefined).sort(compararLojas);
+}
+const temPendenciasAcomp = () => acomp.pendentes.size + acomp.situacoes.size > 0;
+const normativasAcomp = () => (acomp.dados && acomp.dados.normativas) || [];
+
+function indexarAcomp() {
+  const d = acomp.dados;
+  acomp.naoAplicavel = new Set(d.naoAplicavel.map(n => (n.idSetor || '') + '|' + n.idNormativa));
+  acomp.setorPorId = new Map(d.setores.map(s => [s.id, s]));
+  acomp.funcionarioPorId = new Map(d.funcionarios.map(f => [f.id, f]));
+}
+
+// N/A na loja toda ('') ou no setor do funcionário.
+const naoAplicavelLojaAcomp = idNormativa => acomp.naoAplicavel.has('|' + idNormativa);
+const naoAplicavelSetorAcomp = (idSetor, idNormativa) => naoAplicavelLojaAcomp(idNormativa) || acomp.naoAplicavel.has(idSetor + '|' + idNormativa);
+
+// A célula é N/A: vale sobre qualquer marcação e não se marca.
+function celulaNaAcomp(idFuncionario, idNormativa) {
+  const f = acomp.funcionarioPorId.get(idFuncionario);
+  return !!f && naoAplicavelSetorAcomp(f.idSetor, idNormativa);
+}
+
+function statusSalvoAcomp(idFuncionario, idNormativa) {
+  if (celulaNaAcomp(idFuncionario, idNormativa)) return STATUS_NA_ACOMP;
+  const registro = ((acomp.dados && acomp.dados.status[idFuncionario]) || {})[idNormativa];
+  return registro ? registro.s : STATUS_PADRAO_ACOMP;
+}
+
+function statusAtualAcomp(idFuncionario, idNormativa) {
+  const chave = chaveCelulaAcomp(idFuncionario, idNormativa);
+  return acomp.pendentes.has(chave) ? acomp.pendentes.get(chave) : statusSalvoAcomp(idFuncionario, idNormativa);
+}
+
+const ativoSalvoAcomp = f => f.situacao !== DESATIVADO_ACOMP;
+const ativoAtualAcomp = f => (acomp.situacoes.has(f.id) ? acomp.situacoes.get(f.id) : ativoSalvoAcomp(f));
+
+// Voltar ao valor gravado tira a pendência.
+function definirStatusPendenteAcomp(chave, valor) {
+  const [idFuncionario, idNormativa] = chave.split('|');
+  if (valor === statusSalvoAcomp(idFuncionario, idNormativa)) acomp.pendentes.delete(chave);
+  else acomp.pendentes.set(chave, valor);
+}
+
+function definirSituacaoPendenteAcomp(f, ativo) {
+  if (ativo === ativoSalvoAcomp(f)) acomp.situacoes.delete(f.id);
+  else acomp.situacoes.set(f.id, ativo);
+  // Quem vai ser desativado não recebe marcações: o servidor recusaria.
+  if (!ativo) {
+    [...acomp.pendentes.keys()].filter(k => k.startsWith(f.id + '|')).forEach(k => acomp.pendentes.delete(k));
+    [...acomp.selecao].filter(k => k.startsWith(f.id + '|')).forEach(k => acomp.selecao.delete(k));
+  }
+}
+
+// Último dia do mês: quem foi admitido depois não aparece naquele mês.
+function fimDoMesAcomp(mes) {
+  const [ano, m] = mes.split('-').map(Number);
+  return mes + '-' + dois(new Date(ano, m, 0).getDate());
+}
+
+function mesesAcomp() {
+  const atual = (acomp.dados && acomp.dados.mesAtual) || chaveMes(new Date());
+  const [ano, mes] = atual.split('-').map(Number);
+  return Array.from({ length: MESES_HISTORICO_ACOMP + 1 }, (_, i) => chaveMes(new Date(ano, mes - 1 - i, 1)));
+}
+
+// Funcionários da grade (ativos gravados, admitidos até o fim do mês, com
+// busca e setor) agrupados por setor, na ordem dos setores.
+function gruposAcomp() {
+  const d = acomp.dados;
+  const fim = fimDoMesAcomp(d.mes);
+  const termo = normStr(acomp.busca);
+  const visiveis = d.funcionarios.filter(f => ativoSalvoAcomp(f) &&
+    (!f.admissao || f.admissao <= fim) &&
+    (!acomp.setor || f.idSetor === acomp.setor) &&
+    (!termo || normStr(f.nome + ' ' + f.cargo).includes(termo)));
+  const porSetor = new Map();
+  visiveis.forEach(f => {
+    const chave = acomp.setorPorId.has(f.idSetor) ? f.idSetor : '';
+    if (!porSetor.has(chave)) porSetor.set(chave, []);
+    porSetor.get(chave).push(f);
+  });
+  const ordem = d.setores.map(s => s.id).concat(['']);
+  return ordem.filter(id => porSetor.has(id)).map(id => ({
+    setor: acomp.setorPorId.get(id) || { id: '', nome: 'SEM SETOR' },
+    funcionarios: porSetor.get(id).sort((a, b) => compararNomes(a.nome, b.nome))
+  }));
+}
+
+// Células que dá para selecionar entre as visíveis (sem as N/A):
+// [{ k, f, s (idSetor do grupo; '' = sem setor), n (idNormativa) }].
+function celulasSelecionaveisAcomp(grupos) {
+  if (!podeEditarAcompanhamento()) return [];
+  const celulas = [];
+  grupos.forEach(({ setor, funcionarios }) => funcionarios.forEach(f => {
+    if (!ativoAtualAcomp(f)) return;
+    normativasAcomp().forEach(n => {
+      if (!celulaNaAcomp(f.id, n.id)) celulas.push({ k: chaveCelulaAcomp(f.id, n.id), f: f.id, s: setor.id, n: n.id });
+    });
+  }));
+  return celulas;
+}
+
+const chaveSetorNormAcomp = (idSetor, idNormativa) => idSetor + '|' + idNormativa;
+
+// Contagem por setor e normativa numa passada só: { "idSetor|idNormativa": [selecionáveis, selecionadas] }.
+function contagemSetoresAcomp(celulas) {
+  const contagem = {};
+  celulas.forEach(c => {
+    const chave = chaveSetorNormAcomp(c.s, c.n);
+    const item = contagem[chave] || (contagem[chave] = [0, 0]);
+    item[0]++;
+    if (acomp.selecao.has(c.k)) item[1]++;
+  });
+  return contagem;
+}
+
+// ── DESENHO ─────────────────────────────────────────────────
+// Caixinha da normativa na linha do setor: seleciona a coluna daquele setor.
+// Sem nada para marcar no setor (todos N/A), não aparece.
+function htmlCaixaSetorAcomp(contagem, setor, n) {
+  const [total, marcadas] = contagem[chaveSetorNormAcomp(setor.id, n.id)] || [0, 0];
+  if (!total) return '';
+  const todas = marcadas === total;
+  return `<input type="checkbox" class="acomp-caixa" data-setor="${esc(setor.id)}" data-norm="${esc(n.id)}" aria-label="${esc('Selecionar ' + n.nome + ' do setor ' + setor.nome)}"` +
+    ` title="${esc(n.nome + ': selecionar todo o setor ' + setor.nome)}"${todas ? ' checked' : ''}${marcadas && !todas ? ' data-indeterminado="1"' : ''}>`;
+}
+
+function tituloCelulaAcomp(f, n, valor, pendente) {
+  const partes = [f.nome, n.nome + ': ' + statusAcompPorValor(valor).rotulo];
+  if (celulaNaAcomp(f.id, n.id)) partes.push('Não se aplica ' + (naoAplicavelLojaAcomp(n.id) ? 'à loja' : 'ao setor') + ': só muda na base');
+  else if (pendente) partes.push('Não salvo (gravado: ' + statusAcompPorValor(statusSalvoAcomp(f.id, n.id)).rotulo + ')');
+  else {
+    const registro = (acomp.dados.status[f.id] || {})[n.id];
+    partes.push(registro ? 'Marcado em ' + rotuloMes(registro.m).toLowerCase() + (registro.p ? ' por ' + registro.p : '') : 'Sem marcação (pendente)');
+  }
+  return partes.join(' · ');
+}
+
+function htmlCelulaAcomp(f, n, editar) {
+  const chave = chaveCelulaAcomp(f.id, n.id);
+  const valor = statusAtualAcomp(f.id, n.id);
+  const status = statusAcompPorValor(valor);
+  const pendente = acomp.pendentes.has(chave);
+  const classes = `acomp-cel ${status.classe}${pendente ? ' is-pend' : ''}`;
+  const titulo = esc(tituloCelulaAcomp(f, n, valor, pendente));
+  if (!editar || !ativoAtualAcomp(f) || celulaNaAcomp(f.id, n.id)) return `<td class="acomp-td"><span class="${classes}" title="${titulo}">${esc(status.curto)}</span></td>`;
+  const selecionada = acomp.selecao.has(chave);
+  return `<td class="acomp-td"><button type="button" class="${classes}${selecionada ? ' is-sel' : ''}" data-action="acomp-cel" data-k="${esc(chave)}" aria-pressed="${selecionada}" aria-haspopup="menu" title="${titulo}">${esc(status.curto)}</button></td>`;
+}
+
+// O que acontece ao mudar a situação: no título da coluna (tooltip), sem etiqueta na linha.
+const TEXTO_SITUACAO_ACOMP = 'Ligado = ativo. Desligue para desativar o funcionário: ao clicar em Salvar alterações, ele sai da grade e das contas e vai para "Desativados", no fim da página, onde dá para reativar. Até salvar, a linha fica marcada em amarelo e dá para voltar atrás.';
+
+function htmlSituacaoAcomp(f, editar) {
+  const ativo = ativoAtualAcomp(f);
+  if (!editar) return `<span class="acomp-situacao">${ativo ? 'Ativo' : 'Desativado'}</span>`;
+  const titulo = acomp.situacoes.has(f.id)
+    ? (ativo ? 'Será reativado ao salvar. Clique para manter desativado.' : 'Será desativado ao salvar. Clique para manter ativo.')
+    : (ativo ? 'Ativo. Clique para desativar.' : 'Desativado. Clique para reativar.');
+  return `<span class="acomp-situacao"><button type="button" class="switch" role="switch" aria-checked="${ativo}" data-action="acomp-situacao" data-id="${esc(f.id)}"
+    aria-label="${esc((ativo ? 'Desativar ' : 'Reativar ') + f.nome)}" title="${esc(titulo)}"></button></span>`;
+}
+
+function htmlLinhaFuncionarioAcomp(f, editar) {
+  const nome = editar
+    ? `<button type="button" class="acomp-nome" data-action="acomp-editar-func" data-id="${esc(f.id)}" title="Editar dados de ${esc(f.nome)}">${esc(f.nome)}</button>`
+    : `<span class="acomp-nome">${esc(f.nome)}</span>`;
+  return `<tr class="${acomp.situacoes.has(f.id) ? 'is-pend' : ''}${ativoAtualAcomp(f) ? '' : ' is-desativando'}">
+    <th class="acomp-fixa acomp-td-nome" scope="row"><div class="acomp-nome-box">${nome}</div></th>
+    <td class="acomp-td-info">${esc(f.cargo)}</td>
+    <td class="acomp-td-info acomp-td-data">${f.admissao ? esc(dataISOParaBR(f.admissao)) : '<span class="acomp-vazio">—</span>'}</td>
+    <td class="acomp-td-info acomp-td-situacao">${htmlSituacaoAcomp(f, editar)}</td>
+    ${normativasAcomp().map(n => htmlCelulaAcomp(f, n, editar)).join('')}
+  </tr>`;
+}
+
+function htmlLinhaSetorAcomp({ setor, funcionarios }, contagem, editar) {
+  const colunas = editar
+    ? '<td class="acomp-td-setor" colspan="3"></td>' + normativasAcomp().map(n => `<td class="acomp-td-setor">${htmlCaixaSetorAcomp(contagem, setor, n)}</td>`).join('')
+    : `<td class="acomp-td-setor" colspan="${3 + normativasAcomp().length}"></td>`;
+  return `<tr class="acomp-setor">
+    <th class="acomp-fixa acomp-setor__nome" scope="rowgroup"><div class="acomp-nome-box">
+      <span>${esc(setor.nome)}</span><small>${funcionarios.length}</small></div></th>
+    ${colunas}
+  </tr>`;
+}
+
+// % realizado de cada normativa entre os funcionários visíveis (as
+// pendências já contam, como ficarão depois de salvar).
+function htmlRodapeAcomp(grupos) {
+  const colunas = normativasAcomp().map(n => {
+    let aplicaveis = 0;
+    let realizados = 0;
+    grupos.forEach(g => g.funcionarios.forEach(f => {
+      const valor = statusAtualAcomp(f.id, n.id);
+      if (!ativoAtualAcomp(f) || valor === STATUS_NA_ACOMP) return;
+      aplicaveis++;
+      if (valor === 'REALIZADO') realizados++;
+    }));
+    if (!aplicaveis) return '<td class="acomp-pct"><span class="acomp-vazio">—</span></td>';
+    const pct = Math.round(realizados / aplicaveis * 100);
+    return `<td class="acomp-pct" title="${realizados} de ${aplicaveis} aplicáveis"><strong>${pct}%</strong><span class="acomp-pct__barra"><span style="width:${pct}%"></span></span></td>`;
+  }).join('');
+  return `<tr><th class="acomp-fixa acomp-td-nome" scope="row">% realizado</th><td colspan="3"></td>${colunas}</tr>`;
+}
+
+function htmlGradeAcomp(grupos, contagem) {
+  const editar = podeEditarAcompanhamento();
+  const cabecalhos = normativasAcomp().map(n => `
+    <th scope="col" class="acomp-th-norm" title="${esc(n.nome)}">
+      <div class="acomp-th-norm__box"><span>${esc(n.nome)}</span></div>
+    </th>`).join('');
+  const corpo = grupos.map(g => htmlLinhaSetorAcomp(g, contagem, editar) + g.funcionarios.map(f => htmlLinhaFuncionarioAcomp(f, editar)).join('')).join('');
+  return `<div class="acomp-wrap" id="acompGradeWrap">
+    <table class="acomp-grid">
+      <thead><tr>
+        <th scope="col" class="acomp-fixa acomp-th-nome"><div class="acomp-nome-box"><span>Nome completo</span></div></th>
+        <th scope="col" class="acomp-th-info">Cargo</th>
+        <th scope="col" class="acomp-th-info">Admissão</th>
+        <th scope="col" class="acomp-th-info acomp-th-situacao"><span title="${esc(editar ? TEXTO_SITUACAO_ACOMP : 'Ativo ou desativado. Desativados ficam fora da grade e das contas.')}">Situação</span></th>
+        ${cabecalhos}
+      </tr></thead>
+      <tbody>${corpo}</tbody>
+      <tfoot>${htmlRodapeAcomp(grupos)}</tfoot>
+    </table>
+  </div>`;
+}
+
+function htmlDesativadosAcomp() {
+  const editar = podeEditarAcompanhamento();
+  const lista = acomp.dados.funcionarios.filter(f => !ativoSalvoAcomp(f)).sort((a, b) => compararNomes(a.nome, b.nome));
+  if (!lista.length) return '';
+  const linhas = lista.map(f => `<tr class="${acomp.situacoes.has(f.id) ? 'is-pend' : ''}">
+      <th scope="row">${esc(f.nome)}</th>
+      <td>${esc(f.cargo)}</td>
+      <td>${esc((acomp.setorPorId.get(f.idSetor) || {}).nome || '—')}</td>
+      <td>${f.desativadoEm ? esc(dataISOParaBR(f.desativadoEm)) : '—'}</td>
+      <td>${htmlSituacaoAcomp(f, editar)}</td>
+    </tr>`).join('');
+  return `<details class="acomp-desativados"${acomp.desativadosAbertos ? ' open' : ''}>
+    <summary>Desativados <span class="tag tag--plain">${lista.length}</span><small>Funcionários desligados: ficam fora da grade e das contas.</small></summary>
+    <div class="acomp-desativados__tabela"><table>
+      <thead><tr><th scope="col">Nome completo</th><th scope="col">Cargo</th><th scope="col">Setor</th><th scope="col">Desativado em</th><th scope="col">Situação</th></tr></thead>
+      <tbody>${linhas}</tbody>
+    </table></div>
+  </details>`;
+}
+
+// Legenda com a contagem de cada status (o que se vê na grade) e o % geral.
+function htmlResumoAcomp(grupos) {
+  const legenda = STATUS_ACOMP.concat([NA_ACOMP]);
+  const contagem = Object.fromEntries(legenda.map(s => [s.valor, 0]));
+  let funcionarios = 0;
+  grupos.forEach(g => g.funcionarios.forEach(f => {
+    if (!ativoAtualAcomp(f)) return;
+    funcionarios++;
+    normativasAcomp().forEach(n => { contagem[statusAtualAcomp(f.id, n.id)]++; });
+  }));
+  const aplicaveis = STATUS_ACOMP.reduce((soma, s) => soma + contagem[s.valor], 0);
+  const pct = aplicaveis ? Math.round(contagem.REALIZADO / aplicaveis * 100) : 0;
+  const itens = legenda.map(s => `<li><span class="acomp-cel ${s.classe}" aria-hidden="true">${esc(s.curto)}</span>${esc(s.rotulo)} <strong>${formatarNumero(contagem[s.valor])}</strong></li>`).join('');
+  return `<div class="acomp-resumo">
+    <div class="acomp-resumo__pct">
+      <strong>${pct}%</strong><span>realizado · ${esc(plural(funcionarios, 'funcionário', 'funcionários'))} · ${formatarNumero(aplicaveis)} aplicáveis</span>
+      <div class="perfis-progresso" role="progressbar" aria-label="Normativas realizadas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>
+    </div>
+    <ul class="acomp-legenda" aria-label="Legenda e contagem">${itens}</ul>
+  </div>`;
+}
+
+function renderFiltrosAcomp() {
+  const lojas = lojasAcomp();
+  const contagem = (acomp.dados && acomp.dados.contagemLojas) || {};
+  definirHtml($('acompLoja'), lojas.length
+    ? opcoes(lojas.map(l => [String(l.id), rotuloLoja(l) + (contagem[l.id] ? ' · ' + plural(contagem[l.id], 'funcionário', 'funcionários') : '')]), acomp.lojaId)
+    : '<option value="">Nenhuma loja no seu alcance</option>');
+  $('acompLoja').value = acomp.lojaId;
+  const meses = mesesAcomp();
+  definirHtml($('acompMes'), opcoes(meses.map(m => [m, rotuloMes(m)]), acomp.mes));
+  $('acompMes').value = acomp.mes;
+  const indice = meses.indexOf(acomp.mes);
+  document.querySelector('[data-action="acomp-mes"][data-passo="-1"]').disabled = indice < 0 || indice >= meses.length - 1;
+  document.querySelector('[data-action="acomp-mes"][data-passo="1"]').disabled = indice <= 0;
+  const setores = (acomp.dados && acomp.dados.setores) || [];
+  definirHtml($('acompSetor'), opcoes([['', 'Todos os setores']].concat(setores.map(s => [s.id, s.nome])), acomp.setor));
+  $('acompSetor').value = acomp.setor;
+  $('btnAcompNovoFunc').hidden = !podeEditarAcompanhamento() || !acomp.dados;
+  $('btnAcompNa').hidden = !podeConfigurarAcompanhamento() || !acomp.dados;
+  $('btnAcompNormativa').hidden = !podeConfigurarAcompanhamento() || !acomp.dados;
+  renderPlanilhaAcoesAcomp();
+}
+
+// Barra do rodapé: só as alterações não salvas (a marcação é no menu da seleção).
+function renderBarraAcomp() {
+  const barra = $('acompBarra');
+  const pendentes = acomp.pendentes.size + acomp.situacoes.size;
+  barra.hidden = !pendentes;
+  definirHtml(barra, pendentes ? `
+    <div class="acomp-barra__linha">
+      <span class="acomp-barra__texto">${esc(textoPendentesAcomp())}</span>
+      <div class="acomp-barra__acoes">
+        <button type="button" class="btn btn--ghost" data-action="acomp-descartar">Descartar</button>
+        <button type="button" class="btn btn--primary" id="btnAcompSalvar" data-action="acomp-salvar">Salvar alterações</button>
+      </div>
+    </div>` : '');
+}
+
+// ── MENU DA SELEÇÃO ─────────────────────────────────────────
+// Flutua ao lado da célula clicada (à direita; sem espaço, à esquerda; numa
+// tela estreita, embaixo). Fica fora da grade, no fim da página, para não
+// ser cortado pela rolagem da tabela. Aberto enquanto houver seleção.
+const TECLA_SOMAR_ACOMP = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
+const seletorCelulaAcomp = chave => `#acompConteudo button.acomp-cel[data-k="${CSS.escape(chave)}"]`;
+const seletorSetorNormAcomp = (idSetor, idNormativa) => `#acompConteudo .acomp-caixa[data-setor="${CSS.escape(idSetor)}"][data-norm="${CSS.escape(idNormativa)}"]`;
+
+function menuAcompEl() {
+  let menu = $('acompMenu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'acompMenu';
+    menu.className = 'acomp-menu';
+    menu.hidden = true;
+    document.body.appendChild(menu);
+  }
+  return menu;
+}
+
+function htmlMenuAcomp() {
+  const chaves = [...acomp.selecao];
+  const funcionarios = new Set(chaves.map(k => k.split('|')[0])).size;
+  // Status que todas as selecionadas já têm (fica com ✓).
+  const atuais = new Set(chaves.map(k => statusAtualAcomp(...k.split('|'))));
+  const atual = atuais.size === 1 ? [...atuais][0] : '';
+  const itens = STATUS_ACOMP.map(s => {
+    const travado = !s.emLote && funcionarios > 1;
+    return `<button type="button" role="menuitem" class="acomp-menu__item ${s.classe}${s.valor === atual ? ' is-atual' : ''}" data-action="acomp-marcar" data-status="${esc(s.valor)}"${travado
+      ? ` disabled title="${esc(s.rotulo)} é individual: selecione células de um funcionário só."` : ''}><span class="acomp-menu__cor" aria-hidden="true"></span>${esc(s.rotulo)}</button>`;
+  }).join('');
+  return `<div class="acomp-menu__topo"><strong>${esc(plural(chaves.length, 'célula', 'células'))}</strong> · ${esc(plural(funcionarios, 'funcionário', 'funcionários'))}</div>
+    <div class="acomp-menu__lista" role="menu" aria-label="Marcar as selecionadas como">${itens}</div>
+    <p class="acomp-menu__dica"><span><kbd>${TECLA_SOMAR_ACOMP}</kbd> + clique: junta células</span><span><kbd>Shift</kbd> + clique: intervalo</span><span><kbd>Esc</kbd>: fecha</span></p>`;
+}
+
+function renderMenuAcomp() {
+  const menu = menuAcompEl();
+  const aberto = acomp.selecao.size > 0 && state.abaAtiva === 'acompanhamento';
+  if (!aberto) {
+    menu.hidden = true;
+    acomp.menuAncora = '';
+    return;
+  }
+  // Sem âncora (ou a âncora sumiu): a última célula selecionada.
+  if (!acomp.menuAncora || !document.querySelector(acomp.menuAncora)) acomp.menuAncora = seletorCelulaAcomp([...acomp.selecao].pop());
+  definirHtml(menu, htmlMenuAcomp());
+  menu.hidden = false;
+  posicionarMenuAcomp();
+}
+
+// Área da grade em que uma célula aparece de verdade: sem o cabeçalho, o
+// rodapé (% realizado) e a coluna do nome, que ficam fixos por cima.
+function areaVisivelGradeAcomp(wrap) {
+  const r = wrap.getBoundingClientRect();
+  const fundo = el => (el ? el.getBoundingClientRect() : null);
+  const cabecalho = fundo(wrap.querySelector('thead'));
+  const rodape = fundo(wrap.querySelector('tfoot'));
+  const nome = fundo(wrap.querySelector('.acomp-th-nome'));
+  return {
+    top: cabecalho ? Math.max(r.top, cabecalho.bottom) : r.top,
+    bottom: rodape ? Math.min(r.bottom, rodape.top) : r.bottom,
+    left: nome ? Math.max(r.left, nome.right) : r.left,
+    right: r.right
+  };
+}
+
+function posicionarMenuAcomp() {
+  const menu = $('acompMenu');
+  if (!menu || menu.hidden) return;
+  const alvo = acomp.menuAncora && document.querySelector(acomp.menuAncora);
+  const wrap = $('acompGradeWrap');
+  if (!alvo || !wrap) { menu.style.visibility = 'hidden'; return; }
+  const r = alvo.getBoundingClientRect();
+  // Célula rolada para fora da grade (nem um pedaço à vista): o menu some até ela voltar.
+  const area = alvo.closest('tbody') ? areaVisivelGradeAcomp(wrap) : wrap.getBoundingClientRect();
+  const minimo = 8;
+  const aVista = r.right - minimo > area.left && r.left + minimo < area.right && r.bottom - minimo > area.top && r.top + minimo < area.bottom;
+  menu.style.visibility = aVista ? '' : 'hidden';
+  const margem = 8;
+  const distancia = 6;
+  const largura = menu.offsetWidth;
+  const altura = menu.offsetHeight;
+  let left = r.right + distancia;
+  let top = r.top;
+  if (left + largura > innerWidth - margem) left = r.left - distancia - largura;
+  if (left < margem) {
+    left = Math.min(Math.max(margem, r.left), innerWidth - largura - margem);
+    top = r.bottom + distancia;
+  }
+  top = Math.max(margem, Math.min(top, innerHeight - altura - margem));
+  menu.style.left = Math.round(left) + 'px';
+  menu.style.top = Math.round(top) + 'px';
+}
+
+function fecharMenuAcomp({ focar = false } = {}) {
+  const ancora = acomp.menuAncora;
+  acomp.selecao.clear();
+  acomp.menuAncora = '';
+  renderAcompanhamento();
+  const el = focar && ancora && document.querySelector(ancora);
+  if (el) el.focus();
+}
+
+function textoPendentesAcomp() {
+  const partes = [];
+  if (acomp.pendentes.size) partes.push(plural(acomp.pendentes.size, 'marcação não salva', 'marcações não salvas'));
+  if (acomp.situacoes.size) partes.push(plural(acomp.situacoes.size, 'situação não salva', 'situações não salvas'));
+  return partes.join(' e ');
+}
+
+function atualizarSeloAcomp() {
+  const total = acomp.pendentes.size + acomp.situacoes.size;
+  atualizarSeloAba('acompanhamento', 'seloAcomp', total, total ? textoPendentesAcomp() : '');
+}
+
+function renderAcompanhamento() {
+  if (!state.usuario) return;
+  const lojas = lojasAcomp();
+  if (!acomp.mes) acomp.mes = chaveMes(new Date());
+  renderFiltrosAcomp();
+  const conteudo = $('acompConteudo');
+  const vazio = (icon, titulo, texto, extra = '') => {
+    definirHtml($('acompResumo'), '');
+    definirHtml(conteudo, `<div class="empty">${icone(icon)}<strong>${esc(titulo)}</strong><span>${esc(texto)}</span>${extra}</div>`);
+    acomp.selecao.clear();
+    renderBarraAcomp();
+    renderMenuAcomp();
+  };
+  if (!lojas.length) return vazio('store', 'Nenhuma loja no seu alcance', 'Seu perfil não está ligado a nenhuma loja.');
+  const d = acomp.dados;
+  const emDia = d && String(d.lojaId) === String(acomp.lojaId) && d.mes === acomp.mes;
+  if (!emDia) {
+    // Erro nesta loja e mês: mostra e espera "Tentar de novo" (sem repetir sozinho).
+    if (acomp.erroDe === contextoAcomp()) {
+      return vazio('alert', 'Não foi possível carregar o acompanhamento', acomp.erro,
+        '<button type="button" class="btn btn--secondary btn--sm" data-action="acomp-recarregar">Tentar de novo</button>');
+    }
+    if (acomp.carregandoDe !== contextoAcomp()) carregarDadosAcomp();
+    definirHtml($('acompResumo'), '');
+    definirHtml(conteudo, '<div class="records"><div class="skeleton"></div><div class="skeleton"></div></div>');
+    acomp.selecao.clear();
+    renderBarraAcomp();
+    renderMenuAcomp();
+    return;
+  }
+  if (!d.normativas.length) return vazio('shield', 'Nenhuma normativa cadastrada', 'Rode a importação inicial (AcompanhamentoImportacao) ou crie uma normativa.');
+
+  const grupos = gruposAcomp();
+  const celulas = celulasSelecionaveisAcomp(grupos);
+  // Seleção de célula que sumiu (filtro, desativação) deixa de valer.
+  const visiveis = new Set(celulas.map(c => c.k));
+  [...acomp.selecao].forEach(k => { if (!visiveis.has(k)) acomp.selecao.delete(k); });
+  const contagem = contagemSetoresAcomp(celulas);
+
+  definirHtml($('acompResumo'), htmlResumoAcomp(grupos));
+  const semFuncionarios = !grupos.length
+    ? `<div class="empty">${icone('users')}<strong>${acomp.busca || acomp.setor ? 'Ninguém encontrado' : 'Nenhum funcionário ativo nesta loja'}</strong>
+        <span>${acomp.busca || acomp.setor ? 'Nenhum funcionário corresponde à busca ou ao setor.' : (podeEditarAcompanhamento() ? 'Cadastre em "Novo funcionário".' : 'Ainda não há funcionários cadastrados.')}</span></div>`
+    : '';
+  const wrap = $('acompGradeWrap');
+  const rolagem = wrap ? { x: wrap.scrollLeft, y: wrap.scrollTop } : null;
+  definirHtml(conteudo, (semFuncionarios || htmlGradeAcomp(grupos, contagem)) + htmlDesativadosAcomp());
+  const novoWrap = $('acompGradeWrap');
+  if (novoWrap && rolagem && novoWrap !== wrap) { novoWrap.scrollLeft = rolagem.x; novoWrap.scrollTop = rolagem.y; }
+  conteudo.querySelectorAll('[data-indeterminado]').forEach(el => { el.indeterminate = true; });
+  renderBarraAcomp();
+  renderMenuAcomp();
+  atualizarSeloAcomp();
+}
+
+// Redesenha e devolve o foco ao mesmo controle (o desenho troca os elementos).
+function renderAcompMantendoFoco(seletor) {
+  renderAcompanhamento();
+  const el = seletor && document.querySelector(seletor);
+  if (el) el.focus();
+}
+
+// ── CARGA ───────────────────────────────────────────────────
+// silencioso: sem esqueleto (recarga depois de gravar ou de mudança de outra pessoa).
+// Uma carga por vez: a mais nova vale e as respostas antigas são descartadas.
+async function carregarDadosAcomp({ silencioso = false } = {}) {
+  const pedido = ++acomp.pedido;
+  const sessao = state.sessao;
+  const contexto = contextoAcomp();
+  acomp.carregandoDe = contexto;
+  try {
+    const dados = await apiOk('carregarAcompanhamento', state.usuario.login, state.senha, acomp.lojaId, acomp.mes);
+    if (pedido !== acomp.pedido || sessao !== state.sessao) return;
+    acomp.dados = dados;
+    acomp.lojaId = String(dados.lojaId);
+    acomp.mes = dados.mes;
+    acomp.erro = '';
+    acomp.erroDe = '';
+    indexarAcomp();
+    limparPendentesObsoletosAcomp();
+  } catch (erro) {
+    if (pedido !== acomp.pedido || sessao !== state.sessao) return;
+    acomp.erro = erro.message;
+    // Recarga silenciosa que falha mantém o que está na tela e só avisa.
+    if (silencioso) toast(erro.message, 'error');
+    else acomp.erroDe = contexto;
+  } finally {
+    if (pedido === acomp.pedido) acomp.carregandoDe = '';
+  }
+  if (state.abaAtiva === 'acompanhamento') renderAcompanhamento();
+}
+
+acoes['acomp-recarregar'] = () => {
+  acomp.erroDe = '';
+  renderAcompanhamento();
+};
+
+// Depois de uma recarga: some a pendência que já está gravada (ou que outra
+// pessoa gravou igual) e a de funcionário, normativa ou célula que deixou
+// de existir ou virou N/A.
+function limparPendentesObsoletosAcomp() {
+  const normativas = new Set(normativasAcomp().map(n => n.id));
+  acomp.pendentes.forEach((valor, chave) => {
+    const [idFuncionario, idNormativa] = chave.split('|');
+    const f = acomp.funcionarioPorId.get(idFuncionario);
+    if (!f || !normativas.has(idNormativa) || !ativoAtualAcomp(f) || celulaNaAcomp(idFuncionario, idNormativa) ||
+        statusSalvoAcomp(idFuncionario, idNormativa) === valor) acomp.pendentes.delete(chave);
+  });
+  acomp.situacoes.forEach((ativo, id) => {
+    const f = acomp.funcionarioPorId.get(id);
+    if (!f || ativoSalvoAcomp(f) === ativo) acomp.situacoes.delete(id);
+  });
+}
+
+// Chamada pelo app_main quando os dados do painel mudam (gravação de outra pessoa).
+function recarregarAcompanhamentoSilencioso() {
+  if (acomp.dados && !acomp.carregandoDe) carregarDadosAcomp({ silencioso: true });
+}
+
+// Trocar de loja ou mês com alterações não salvas: confirma antes de descartar.
+async function podeTrocarContextoAcomp() {
+  if (!temPendenciasAcomp()) return true;
+  const ok = await confirmar({
+    titulo: 'Descartar alterações?',
+    texto: `${textoPendentesAcomp()} desta loja e mês ${acomp.pendentes.size + acomp.situacoes.size === 1 ? 'será perdida' : 'serão perdidas'}. Para guardá-las, volte e clique em Salvar alterações.`,
+    rotuloOk: 'Descartar e continuar',
+    rotuloCancelar: 'Voltar',
+    perigo: true
+  });
+  if (ok) {
+    acomp.pendentes.clear();
+    acomp.situacoes.clear();
+  }
+  return ok;
+}
+
+async function trocarContextoAcomp(campo, valor) {
+  const anterior = acomp[campo];
+  if (String(valor) === String(anterior)) return;
+  if (!(await podeTrocarContextoAcomp())) {
+    renderFiltrosAcomp();
+    return;
+  }
+  acomp[campo] = valor;
+  acomp.selecao.clear();
+  if (campo === 'lojaId') acomp.setor = '';
+  renderAcompanhamento();
+}
+
+on('change', '#acompLoja', el => trocarContextoAcomp('lojaId', el.value));
+on('change', '#acompMes', el => trocarContextoAcomp('mes', el.value));
+
+acoes['acomp-mes'] = el => {
+  const meses = mesesAcomp();
+  const proximo = meses[meses.indexOf(acomp.mes) - Number(el.dataset.passo)];
+  if (proximo) trocarContextoAcomp('mes', proximo);
+};
+
+on('change', '#acompSetor', el => {
+  acomp.setor = el.value;
+  acomp.selecao.clear();
+  renderAcompanhamento();
+});
+
+const buscarAcomp = debounce(() => {
+  acomp.busca = $('busca-acomp').value;
+  acomp.selecao.clear();
+  renderAcompanhamento();
+}, CONFIG.BUSCA_ESPERA_MS);
+on('input', '#busca-acomp', () => buscarAcomp());
+
+// ── SELEÇÃO E MARCAÇÃO ──────────────────────────────────────
+// Como numa planilha: clique seleciona só a célula; Ctrl (⌘ no Mac) + clique
+// junta ou tira a célula da seleção; Shift + clique seleciona o retângulo
+// entre a última célula clicada e esta (com Ctrl junto, soma ao que já havia).
+// Clicar de novo na única célula selecionada fecha o menu.
+acoes['acomp-cel'] = (el, evento) => {
+  const chave = el.dataset.k;
+  const somar = evento.ctrlKey || evento.metaKey;
+  if (evento.shiftKey && acomp.ancora) {
+    const faixa = faixaAcomp(acomp.ancora, chave);
+    if (!somar) acomp.selecao.clear();
+    faixa.forEach(k => acomp.selecao.add(k));
+  } else if (somar) {
+    alternarNoConjunto(acomp.selecao, chave);
+    acomp.ancora = chave;
+  } else if (acomp.selecao.size === 1 && acomp.selecao.has(chave)) {
+    return fecharMenuAcomp({ focar: true });
+  } else {
+    acomp.selecao.clear();
+    acomp.selecao.add(chave);
+    acomp.ancora = chave;
+  }
+  // O menu fica ao lado de onde se clicou (também quando o Ctrl + clique tirou a célula).
+  acomp.menuAncora = seletorCelulaAcomp(chave);
+  renderAcompMantendoFoco(seletorCelulaAcomp(chave));
+  // Pelo teclado (Enter/Espaço), o foco vai para o menu.
+  if (evento.detail === 0) focarMenuAcomp();
+};
+
+// Células selecionáveis no retângulo entre duas células (linhas e colunas na ordem da grade).
+function faixaAcomp(chaveA, chaveB) {
+  const celulas = celulasSelecionaveisAcomp(gruposAcomp());
+  const linhas = [...new Set(celulas.map(c => c.f))];
+  const colunas = normativasAcomp().map(n => n.id);
+  const [fa, na] = chaveA.split('|');
+  const [fb, nb] = chaveB.split('|');
+  const l1 = linhas.indexOf(fa), l2 = linhas.indexOf(fb), c1 = colunas.indexOf(na), c2 = colunas.indexOf(nb);
+  if (l1 < 0 || l2 < 0 || c1 < 0 || c2 < 0) return [chaveB];
+  const dentro = (i, a, b) => i >= Math.min(a, b) && i <= Math.max(a, b);
+  return celulas.filter(c => dentro(linhas.indexOf(c.f), l1, l2) && dentro(colunas.indexOf(c.n), c1, c2)).map(c => c.k);
+}
+
+function focarMenuAcomp() {
+  const item = document.querySelector('#acompMenu:not([hidden]) .acomp-menu__item:not(:disabled)');
+  if (item) item.focus();
+}
+
+// Caixinha da normativa no setor: com a coluna do setor toda selecionada,
+// desmarca; senão, soma a coluna do setor à seleção.
+on('change', '.acomp-caixa', el => {
+  const { setor: idSetor, norm: idNormativa } = el.dataset;
+  const celulas = celulasSelecionaveisAcomp(gruposAcomp()).filter(c => c.s === idSetor && c.n === idNormativa);
+  const todas = celulas.length && celulas.every(c => acomp.selecao.has(c.k));
+  celulas.forEach(c => acomp.selecao[todas ? 'delete' : 'add'](c.k));
+  acomp.menuAncora = todas ? '' : seletorSetorNormAcomp(idSetor, idNormativa);
+  renderAcompMantendoFoco(seletorSetorNormAcomp(idSetor, idNormativa));
+});
+
+acoes['acomp-marcar'] = el => {
+  const status = STATUS_ACOMP.find(s => s.valor === el.dataset.status);
+  if (!status || !acomp.selecao.size) return;
+  const funcionarios = new Set([...acomp.selecao].map(k => k.split('|')[0]));
+  if (!status.emLote && funcionarios.size > 1) {
+    toast(status.rotulo + ' é individual: selecione células de um funcionário só.', 'error');
+    return;
+  }
+  acomp.selecao.forEach(chave => definirStatusPendenteAcomp(chave, status.valor));
+  fecharMenuAcomp({ focar: true });
+};
+
+// Fora do menu, das células e das caixinhas, um clique desfaz a seleção.
+// (A célula clicada já foi trocada pelo redesenho: fora da página, é ignorada.)
+document.addEventListener('click', evento => {
+  if (!acomp.selecao.size || !(evento.target instanceof Element) || !evento.target.isConnected) return;
+  if (evento.target.closest('#acompMenu, button.acomp-cel, .acomp-caixa')) return;
+  fecharMenuAcomp();
+});
+
+// Shift + clique numa célula não seleciona o texto da página.
+document.addEventListener('mousedown', evento => {
+  if (evento.shiftKey && evento.target instanceof Element && evento.target.closest('#acompConteudo button.acomp-cel')) evento.preventDefault();
+});
+
+// Esc fecha; setas andam pelo menu.
+on('keydown', '#acompMenu', (menu, evento) => {
+  const itens = [...menu.querySelectorAll('.acomp-menu__item:not(:disabled)')];
+  const i = itens.indexOf(document.activeElement);
+  if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
+    evento.preventDefault();
+    const passo = evento.key === 'ArrowDown' ? 1 : -1;
+    itens[(i + passo + itens.length) % itens.length].focus();
+  }
+});
+document.addEventListener('keydown', evento => {
+  if (evento.key === 'Escape' && acomp.selecao.size && !document.querySelector('dialog[open]')) {
+    evento.preventDefault();
+    fecharMenuAcomp({ focar: true });
+  }
+});
+
+// Segurando Ctrl/⌘ ou Shift, o menu fica transparente e deixa clicar nas células embaixo dele.
+function teclaDeSelecaoAcomp(evento) {
+  const menu = $('acompMenu');
+  if (menu) menu.classList.toggle('is-transparente', evento.ctrlKey || evento.metaKey || evento.shiftKey);
+}
+document.addEventListener('keydown', teclaDeSelecaoAcomp);
+document.addEventListener('keyup', teclaDeSelecaoAcomp);
+window.addEventListener('blur', () => { const menu = $('acompMenu'); if (menu) menu.classList.remove('is-transparente'); });
+
+// Rolagem (da grade ou da página) e mudança de tamanho: o menu acompanha a célula.
+const reposicionarMenuAcomp = () => { if (acomp.selecao.size) posicionarMenuAcomp(); };
+document.addEventListener('scroll', reposicionarMenuAcomp, true);
+window.addEventListener('resize', reposicionarMenuAcomp);
+
+acoes['acomp-situacao'] = el => {
+  const f = acomp.funcionarioPorId.get(el.dataset.id);
+  if (!f || !podeEditarAcompanhamento()) return;
+  definirSituacaoPendenteAcomp(f, !ativoAtualAcomp(f));
+  renderAcompMantendoFoco(`#acompConteudo [data-action="acomp-situacao"][data-id="${CSS.escape(f.id)}"]`);
+};
+
+on('click', '.acomp-desativados > summary', el => { acomp.desativadosAbertos = !el.parentElement.open; });
+
+// ── GRAVAÇÃO EM LOTE ────────────────────────────────────────
+function htmlResumoGravacaoAcomp() {
+  const porStatus = new Map();
+  acomp.pendentes.forEach(valor => porStatus.set(valor, (porStatus.get(valor) || 0) + 1));
+  const funcionarios = new Set([...acomp.pendentes.keys()].map(k => k.split('|')[0])).size;
+  const status = STATUS_ACOMP.filter(s => porStatus.has(s.valor)).map(s =>
+    `<li><span class="acomp-cel ${s.classe}">${esc(s.curto)}</span>${esc(plural(porStatus.get(s.valor), 'célula', 'células'))}</li>`).join('');
+  const situacoes = [...acomp.situacoes].map(([id, ativo]) => {
+    const f = acomp.funcionarioPorId.get(id);
+    return `<li><span class="tag ${ativo ? 'tone-green' : 'tone-red'}">${ativo ? 'Reativar' : 'Desativar'}</span>${esc(f ? f.nome : id)}</li>`;
+  }).join('');
+  return `<div class="perfis-alteracoes">
+    ${status ? `<section><h4>Marcações em ${esc(rotuloMes(acomp.mes).toLowerCase())} (${esc(plural(funcionarios, 'funcionário', 'funcionários'))})</h4><ul class="acomp-resumo-lista">${status}</ul></section>` : ''}
+    ${situacoes ? `<section><h4>Situação</h4><ul>${situacoes}</ul></section>` : ''}
+  </div>`;
+}
+
+acoes['acomp-salvar'] = el => {
+  if (!temPendenciasAcomp()) return;
+  const loja = lojaPorId(acomp.lojaId);
+  const alteracoes = {
+    status: [...acomp.pendentes].map(([k, status]) => {
+      const [idFuncionario, idNormativa] = k.split('|');
+      return { idFuncionario, idNormativa, status };
+    }),
+    situacoes: [...acomp.situacoes].map(([idFuncionario, ativo]) => ({ idFuncionario, ativo }))
+  };
+  const total = alteracoes.status.length + alteracoes.situacoes.length;
+  executarAcao({
+    confirmacao: {
+      titulo: 'Salvar alterações?',
+      texto: `${rotuloLoja(loja)}, ${rotuloMes(acomp.mes).toLowerCase()}. O mês seguinte começa com o que for gravado aqui.`,
+      html: htmlResumoGravacaoAcomp(),
+      rotuloOk: 'Salvar ' + plural(total, 'alteração', 'alterações'),
+      rotuloCancelar: 'Voltar'
+    },
+    botao: el,
+    chamada: () => apiOk('salvarAcompanhamento', state.usuario.login, state.senha, acomp.lojaId, acomp.mes, alteracoes),
+    aoConcluir: resposta => {
+      aplicarGravacaoLocalAcomp();
+      toast(resposta.mensagem);
+      registrarGravacaoPropria(resposta);
+      renderAcompanhamento();
+      carregarDadosAcomp({ silencioso: true });
+      return false;
+    }
+  });
+};
+
+// O que acabou de ser gravado já aparece como gravado, antes da recarga.
+function aplicarGravacaoLocalAcomp() {
+  const d = acomp.dados;
+  const agora = new Date().toISOString();
+  acomp.pendentes.forEach((status, chave) => {
+    const [idFuncionario, idNormativa] = chave.split('|');
+    (d.status[idFuncionario] || (d.status[idFuncionario] = {}))[idNormativa] = { s: status, m: d.mes, p: state.usuario.login, e: agora };
+  });
+  acomp.situacoes.forEach((ativo, id) => {
+    const f = acomp.funcionarioPorId.get(id);
+    if (f) Object.assign(f, { situacao: ativo ? 'ATIVO' : DESATIVADO_ACOMP, desativadoEm: ativo ? '' : agora.slice(0, 10) });
+  });
+  acomp.pendentes.clear();
+  acomp.situacoes.clear();
+}
+
+acoes['acomp-descartar'] = async () => {
+  if (!temPendenciasAcomp()) return;
+  const ok = await confirmar({
+    titulo: 'Descartar alterações?',
+    texto: `${textoPendentesAcomp()} ${acomp.pendentes.size + acomp.situacoes.size === 1 ? 'volta' : 'voltam'} ao que está gravado.`,
+    rotuloOk: 'Descartar',
+    rotuloCancelar: 'Voltar',
+    perigo: true
+  });
+  if (!ok) return;
+  acomp.pendentes.clear();
+  acomp.situacoes.clear();
+  renderAcompanhamento();
+  toast('Alterações descartadas.', 'info');
+};
+
+window.addEventListener('beforeunload', evento => {
+  if (!temPendenciasAcomp()) return;
+  evento.preventDefault();
+  evento.returnValue = '';
+});
+
+// ── FUNCIONÁRIO (cadastro e edição) ─────────────────────────
+function abrirFuncionarioAcomp(f) {
+  const d = acomp.dados;
+  if (!d) return;
+  $('formAcompFuncionario').reset();
+  limparAlerta('alertaAcompFuncionario');
+  $('dlgAcompFuncionarioTitulo').textContent = f ? 'Editar funcionário' : 'Novo funcionário';
+  $('acompFuncLoja').textContent = rotuloLoja(lojaPorId(acomp.lojaId));
+  $('acompFuncId').value = f ? f.id : '';
+  $('acompFuncNome').value = f ? f.nome : '';
+  $('acompFuncCargo').value = f ? f.cargo : '';
+  $('acompFuncAdmissao').value = f ? f.admissao : '';
+  definirHtml($('acompFuncSetor'), opcoes([['', 'Escolha o setor']].concat(d.setores.map(s => [s.id, s.nome])), f ? f.idSetor : acomp.setor));
+  $('acompFuncSetor').value = f ? f.idSetor : acomp.setor;
+  definirHtml($('acompCargosLista'), d.cargos.map(c => `<option value="${esc(c)}"></option>`).join(''));
+  abrirModal('dlgAcompFuncionario');
+  $('acompFuncNome').focus();
+}
+
+acoes['acomp-novo-func'] = () => abrirFuncionarioAcomp(null);
+acoes['acomp-editar-func'] = el => abrirFuncionarioAcomp(acomp.funcionarioPorId.get(el.dataset.id) || null);
+
+on('submit', '#formAcompFuncionario', async () => {
+  const campos = { nome: $('acompFuncNome'), cargo: $('acompFuncCargo'), setor: $('acompFuncSetor'), admissao: $('acompFuncAdmissao') };
+  const nome = campos.nome.value.replace(/\s+/g, ' ').trim();
+  const cargo = campos.cargo.value.replace(/\s+/g, ' ').trim();
+  const erro = (mensagem, campo) => { mostrarAlerta('alertaAcompFuncionario', mensagem); marcarCampoInvalido(campo, 'alertaAcompFuncionario'); };
+  if (nome.split(' ').length < 2) return erro('Informe o nome completo (nome e sobrenome).', campos.nome);
+  if (!cargo) return erro('Informe o cargo.', campos.cargo);
+  if (!campos.setor.value) return erro('Escolha o setor.', campos.setor);
+  const dados = {
+    idFuncionario: $('acompFuncId').value, lojaId: acomp.lojaId, idSetor: campos.setor.value,
+    nomeCompleto: nome, cargo: cargo, admissao: campos.admissao.value
+  };
+  const sessao = state.sessao;
+  try {
+    const resposta = await comBotaoCarregando($('btnAcompFuncSalvar'), 'Salvando', () =>
+      apiOk('salvarFuncionarioAcomp', state.usuario.login, state.senha, dados));
+    if (sessao !== state.sessao) return;
+    fecharModal('dlgAcompFuncionario');
+    toast(resposta.mensagem);
+    registrarGravacaoPropria(resposta);
+    carregarDadosAcomp({ silencioso: true });
+  } catch (e) {
+    if (sessao === state.sessao) mostrarAlerta('alertaAcompFuncionario', e.message);
+  }
+});
+
+// ── NÃO APLICÁVEIS (N/A padrão por setor e na loja toda) ────
+const chaveNaAcomp = (idSetor, idNormativa) => (idSetor || '') + '|' + idNormativa;
+const naSalvoAcomp = (idSetor, idNormativa) => acomp.naoAplicavel.has(chaveNaAcomp(idSetor, idNormativa));
+function naAtualAcomp(idSetor, idNormativa) {
+  const chave = chaveNaAcomp(idSetor, idNormativa);
+  return acomp.naEdicao.has(chave) ? acomp.naEdicao.get(chave) : naSalvoAcomp(idSetor, idNormativa);
+}
+
+function renderNaAcomp() {
+  const d = acomp.dados;
+  const ativosPorSetor = new Map();
+  d.funcionarios.filter(ativoSalvoAcomp).forEach(f => ativosPorSetor.set(f.idSetor, (ativosPorSetor.get(f.idSetor) || 0) + 1));
+  const linha = (setor, rotulo, detalhe) => {
+    const celulas = d.normativas.map(n => {
+      const daLoja = !!setor && naAtualAcomp('', n.id);
+      const marcado = daLoja || naAtualAcomp(setor ? setor.id : '', n.id);
+      const mudou = acomp.naEdicao.has(chaveNaAcomp(setor ? setor.id : '', n.id));
+      return `<td class="${mudou ? 'is-pend' : ''}"><input type="checkbox" class="acomp-na-caixa" data-setor="${esc(setor ? setor.id : '')}" data-norm="${esc(n.id)}"
+        aria-label="${esc(n.nome + ' N/A ' + (setor ? 'no setor ' + setor.nome : 'na loja toda'))}"${marcado ? ' checked' : ''}${daLoja ? ' disabled title="N/A na loja toda"' : ''}></td>`;
+    }).join('');
+    return `<tr${setor ? '' : ' class="acomp-na__loja"'}><th scope="row" class="acomp-fixa">${esc(rotulo)}<small>${esc(detalhe)}</small></th>${celulas}</tr>`;
+  };
+  const mudancas = acomp.naEdicao.size;
+  definirHtml($('acompNaConteudo'), `
+    <p class="hint acomp-na__regra">${icone('info', 'icon--sm')}${esc(TEXTO_REGRA_NA)}</p>
+    <div class="acomp-wrap acomp-na__wrap">
+      <table class="acomp-na">
+        <thead><tr><th scope="col" class="acomp-fixa">Setor</th>${d.normativas.map(n => `<th scope="col" title="${esc(n.nome)}"><span>${esc(n.nome)}</span></th>`).join('')}</tr></thead>
+        <tbody>${linha(null, 'TODA A LOJA', 'vale para todos os setores')}${d.setores.map(s => linha(s, s.nome, plural(ativosPorSetor.get(s.id) || 0, 'funcionário', 'funcionários'))).join('')}</tbody>
+      </table>
+    </div>`);
+  $('btnAcompNaSalvar').disabled = !mudancas;
+  $('btnAcompNaSalvar').textContent = mudancas ? 'Salvar ' + plural(mudancas, 'mudança', 'mudanças') : 'Salvar';
+}
+
+acoes['acomp-na'] = () => {
+  if (!acomp.dados) return;
+  acomp.naEdicao.clear();
+  limparAlerta('alertaAcompNa');
+  $('dlgAcompNaTitulo').textContent = 'Não aplicáveis · ' + rotuloLoja(lojaPorId(acomp.lojaId));
+  renderNaAcomp();
+  abrirModal('dlgAcompNa');
+};
+
+on('change', '.acomp-na-caixa', el => {
+  const chave = chaveNaAcomp(el.dataset.setor, el.dataset.norm);
+  if (el.checked === naSalvoAcomp(el.dataset.setor, el.dataset.norm)) acomp.naEdicao.delete(chave);
+  else acomp.naEdicao.set(chave, el.checked);
+  renderNaAcomp();
+  const mesmo = document.querySelector(`.acomp-na-caixa[data-setor="${CSS.escape(el.dataset.setor)}"][data-norm="${CSS.escape(el.dataset.norm)}"]`);
+  if (mesmo) mesmo.focus();
+});
+
+acoes['acomp-na-salvar'] = async el => {
+  if (!acomp.naEdicao.size) return;
+  const d = acomp.dados;
+  const nomeNorm = id => (d.normativas.find(n => n.id === id) || {}).nome || id;
+  const nomeSetor = id => (id ? (acomp.setorPorId.get(id) || {}).nome || id : 'TODA A LOJA');
+  const lista = [...acomp.naEdicao].map(([chave, marcar]) => {
+    const [idSetor, idNormativa] = chave.split('|');
+    return { idSetor, idNormativa, naoAplicavel: marcar };
+  });
+  const ok = await confirmar({
+    titulo: 'Salvar não aplicáveis?',
+    texto: 'O N/A vale para todos do setor (ou da loja), inclusive funcionários novos, e trava as células na grade. Onde sair o N/A, volta a valer a última marcação de cada um (ou Pendente).',
+    html: `<div class="perfis-alteracoes"><ul>${lista.map(a => `<li><span class="tag ${a.naoAplicavel ? 'tone-gray' : 'tone-green'}">${a.naoAplicavel ? 'Marcar N/A' : 'Tirar N/A'}</span>${esc(nomeSetor(a.idSetor) + ' · ' + nomeNorm(a.idNormativa))}</li>`).join('')}</ul></div>`,
+    rotuloOk: 'Salvar',
+    rotuloCancelar: 'Voltar'
+  });
+  if (!ok) return;
+  const sessao = state.sessao;
+  try {
+    const resposta = await comBotaoCarregando(el, 'Salvando', () => apiOk('salvarNaoAplicavelAcomp', state.usuario.login, state.senha, acomp.lojaId, lista));
+    if (sessao !== state.sessao) return;
+    acomp.naEdicao.clear();
+    fecharModal('dlgAcompNa');
+    toast(resposta.mensagem);
+    registrarGravacaoPropria(resposta);
+    carregarDadosAcomp({ silencioso: true });
+  } catch (e) {
+    if (sessao === state.sessao) mostrarAlerta('alertaAcompNa', e.message);
+  }
+};
+
+// ── NORMATIVA NOVA ──────────────────────────────────────────
+acoes['acomp-normativa'] = () => {
+  if (!acomp.dados) return;
+  $('formAcompNormativa').reset();
+  limparAlerta('alertaAcompNormativa');
+  // Sugestões: os temas de treinamento do catálogo que ainda não são normativas.
+  const existentes = new Set(acomp.dados.nomesNormativas.map(normStr));
+  const temas = [...new Set(state.catalogo.filter(t => temaAtivo(t) && t.tipo === TIPO.TREINAMENTO).map(t => t.tema))]
+    .filter(tema => !existentes.has(normStr(tema))).sort(compararNomes);
+  definirHtml($('acompNormativasLista'), temas.map(t => `<option value="${esc(t)}"></option>`).join(''));
+  abrirModal('dlgAcompNormativa');
+  $('acompNormativaNome').focus();
+};
+
+on('submit', '#formAcompNormativa', async () => {
+  const campo = $('acompNormativaNome');
+  const nome = campo.value.replace(/\s+/g, ' ').trim();
+  if (!nome) {
+    mostrarAlerta('alertaAcompNormativa', 'Informe o nome da normativa.');
+    return marcarCampoInvalido(campo, 'alertaAcompNormativa');
+  }
+  if (acomp.dados.nomesNormativas.some(n => normStr(n) === normStr(nome))) {
+    mostrarAlerta('alertaAcompNormativa', 'Esta normativa já existe.');
+    return marcarCampoInvalido(campo, 'alertaAcompNormativa');
+  }
+  const sessao = state.sessao;
+  try {
+    const resposta = await comBotaoCarregando($('btnAcompNormativaSalvar'), 'Criando', () =>
+      apiOk('cadastrarNormativaAcomp', state.usuario.login, state.senha, nome));
+    if (sessao !== state.sessao) return;
+    fecharModal('dlgAcompNormativa');
+    toast(resposta.mensagem);
+    registrarGravacaoPropria(resposta);
+    carregarDadosAcomp({ silencioso: true });
+  } catch (e) {
+    if (sessao === state.sessao) mostrarAlerta('alertaAcompNormativa', e.message);
+  }
+});
+</script>
+
+<script>
+// ============================================================
+// app_acompanhamento_planilha — Acompanhamento normativas por planilha:
+// importação (revisão e gravação), modelo para baixar e download do que está
+// gravado no mês, em todas as unidades do alcance da pessoa.
+// O navegador só lê o arquivo e acha as colunas pelo nome; quem decide o
+// que entra é o servidor (AcompanhamentoPlanilha.gs), na revisão e de novo
+// na gravação. Só vão ao servidor as colunas do modelo e as que têm nome de
+// normativa: código, CPF, horas e outras colunas a mais nem saem do
+// navegador.
+// Usa a mesma biblioteca e as mesmas funções de leitura da importação do
+// calendário (app_calendar_import).
+// ============================================================
+
+const PLANILHA_ACOMP = Object.freeze({
+  // Mesmo limite de ACOMPANHAMENTO.IMPORTACAO_MAXIMO_LINHAS (Config.gs).
+  MAXIMO_LINHAS: 3000,
+  TAMANHO_MAXIMO_MB: 5,
+  // Aba lida quando o arquivo tem mais de uma (sem diferenciar maiúsculas e acentos).
+  ABA: 'acompanhamento',
+  ARQUIVO_MODELO: 'modelo_acompanhamento_normativas.xlsx',
+  // Linhas olhadas à procura do cabeçalho (a planilha antiga tem um título em cima).
+  LINHAS_ATE_CABECALHO: 30,
+  // Linhas citadas por aviso na revisão (o resto vira "e mais N").
+  LINHAS_POR_AVISO: 30
+});
+
+// Colunas fixas do modelo, nesta ordem; depois delas, uma por normativa. No
+// arquivo, a ordem não importa e o nome é comparado sem diferenciar
+// maiúsculas, acentos e espaços (chaves: os nomes aceitos de cada coluna).
+const COLUNAS_FIXAS_ACOMP = [
+  { nome: 'lojaId', chaves: ['lojaid', 'idloja'], obrigatoria: 'Sim',
+    // Siglas vêm do servidor (as mesmas da planilha do Calendário): por isso o getter.
+    get orientacao() {
+      const siglas = state.calendarioSiglas.filter(s => s.nome).map(s => `${s.nome} = ${s.sigla}`).join('; ');
+      return 'Código da unidade, como na aba "unidades": o número da loja' + (siglas ? ` ou a sigla (${siglas})` : '') +
+        '. GERAL não vale aqui. Sem esta coluna no arquivo, todas as linhas vão para a unidade aberta na tela. Só entram unidades do seu alcance.';
+    } },
+  { nome: 'unidade', chaves: ['unidade'], obrigatoria: 'Não', consulta: true,
+    orientacao: 'Só para consulta (nome da unidade): a importação ignora esta coluna.' },
+  { nome: 'setor', chaves: ['setor'], obrigatoria: 'Sim',
+    orientacao: 'Nome do setor como na aba "listas" (aceita "2 - FRIOS"). Pode ficar em branco quando a planilha usa linhas de setor, como a antiga: uma linha só com o nome do setor vale para os funcionários de baixo.' },
+  { nome: 'nome', chaves: ['nome', 'nomecompleto'], obrigatoria: 'Sim',
+    orientacao: 'Nome completo, do jeito que estiver escrito. Identifica o funcionário: mesma unidade e mesmo nome (sem diferenciar maiúsculas e acentos) atualiza o cadastro que já existe; nome novo cadastra um funcionário.' },
+  { nome: 'cargo', chaves: ['cargo', 'funcao'], obrigatoria: 'Sim',
+    orientacao: 'Do jeito que estiver escrito. Cargo novo passa a ser sugerido em todas as unidades.' },
+  { nome: 'admissao', chaves: ['admissao', 'dataadmissao', 'datadeadmissao'], obrigatoria: 'Não',
+    orientacao: 'DD/MM/AAAA. Em branco ou em outro formato, fica como está.' },
+  { nome: 'situacao', chaves: ['situacao'], obrigatoria: 'Não',
+    orientacao: 'ATIVO ou DESATIVADO. Em branco: funcionário novo entra ativo e o já cadastrado fica como está. Códigos numéricos da folha (1, 9...) são ignorados.' }
+];
+const VALORES_NORMATIVA_ACOMP = 'REALIZADO, PENDENTE, FÉRIAS, INDISPONÍVEL, INSS ou SUSPENSO';
+
+// Revisão em andamento: o que foi lido do arquivo e a análise do servidor.
+const impAcomp = { mes: '', lojaId: '', nomeArquivo: '', aba: '', planilha: null, ignoradasNoArquivo: [], analise: null };
+let etapaPlanilhaAcomp = '';
+
+// ── BOTÕES ──────────────────────────────────────────────────
+// Chamada por renderFiltrosAcomp (app_acompanhamento).
+function renderPlanilhaAcoesAcomp() {
+  const area = $('acompPlanilhaAcoes');
+  if (!area) return;
+  if (!acomp.dados) return definirHtml(area, '');
+  const editar = podeEditarAcompanhamento();
+  definirHtml(area, `
+    <button type="button" class="btn btn--ghost btn--sm" data-action="acomp-baixar-planilha"
+      title="O que está gravado em ${esc(rotuloMes(acomp.mes).toLowerCase())}, em todas as unidades do seu alcance, no formato do modelo">${icone('download')}Baixar planilha</button>
+    ${editar ? `<button type="button" class="btn btn--ghost btn--sm" data-action="acomp-baixar-modelo" title="Planilha vazia com as colunas certas, as orientações e a lista de unidades">${icone('file')}Baixar modelo</button>
+    ${htmlBotaoImportarAcomp()}` : ''}`);
+}
+
+function htmlBotaoImportarAcomp() {
+  if (etapaPlanilhaAcomp) {
+    return `<span class="btn btn--ghost btn--sm cal-file is-loading" data-acomp-importar role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>${esc(etapaPlanilhaAcomp)}</span>`;
+  }
+  return `<label class="btn btn--ghost btn--sm cal-file" data-acomp-importar title="Excel, CSV ou ODS no formato do modelo. As marcações vão para ${esc(rotuloMes(acomp.mes).toLowerCase())}">${icone('upload')}Importar planilha
+    <input type="file" class="sr-only" data-acomp-arquivo accept="${ACCEPT_IMPORTACAO_CALENDARIO}">
+  </label>`;
+}
+
+function marcarEtapaPlanilhaAcomp(etapa) {
+  etapaPlanilhaAcomp = etapa;
+  const botao = document.querySelector('[data-acomp-importar]');
+  if (botao) botao.outerHTML = htmlBotaoImportarAcomp();
+}
+
+// ── LEITURA DO ARQUIVO ──────────────────────────────────────
+function abaDoAcompanhamento(livro) {
+  const nomes = livro.SheetNames;
+  if (nomes.length === 1) return nomes[0];
+  const aba = nomes.find(nome => chaveColunaImportacao(nome) === PLANILHA_ACOMP.ABA);
+  if (!aba) {
+    throw new Error(`O arquivo tem ${nomes.length} abas e nenhuma se chama "acompanhamento". Renomeie a aba dos funcionários para "acompanhamento" (ou deixe só ela no arquivo).`);
+  }
+  return aba;
+}
+
+const textoCelulaAcomp = valor => String(valor === null || valor === undefined ? '' : valor).trim();
+
+// Admissão do Excel chega como número de série: vira DD/MM/AAAA.
+function valorCelulaAcomp(XLSX, campo, valor) {
+  if (campo === 'admissao' && typeof valor === 'number') {
+    const d = XLSX.SSF.parse_date_code(valor);
+    if (d) return dois(d.d) + '/' + dois(d.m) + '/' + d.y;
+  }
+  return textoCelulaAcomp(valor);
+}
+
+// Devolve { aba, planilha, ignoradas }: planilha no formato que o servidor
+// espera (ver AcompanhamentoPlanilha.gs) e as colunas que ficaram de fora.
+async function lerPlanilhaAcomp(arquivo) {
+  const ext = extensaoDoArquivo(arquivo);
+  if (!EXTENSOES_IMPORTACAO_CALENDARIO.includes(ext)) throw new Error('Formato não aceito. Use Excel (.xlsx, .xls), ODS ou CSV.');
+  if (arquivo.size > PLANILHA_ACOMP.TAMANHO_MAXIMO_MB * 1024 * 1024) {
+    throw new Error(`O arquivo passa de ${PLANILHA_ACOMP.TAMANHO_MAXIMO_MB} MB. Confira se é a planilha certa.`);
+  }
+  const XLSX = await carregarSheetJS();
+  const buffer = await arquivo.arrayBuffer();
+  const livro = ['csv', 'txt'].includes(ext)
+    ? XLSX.read(textoDoArquivo(buffer), { type: 'string', raw: true })
+    : XLSX.read(buffer, { type: 'array' });
+  const aba = abaDoAcompanhamento(livro);
+  const folha = livro.Sheets[aba];
+  if (!folha || !folha['!ref']) throw new Error(`A aba "${aba}" está vazia.`);
+  const inicio = XLSX.utils.decode_range(folha['!ref']).s;
+  const matriz = XLSX.utils.sheet_to_json(folha, { header: 1, raw: true, defval: '', blankrows: true });
+
+  // Cabeçalho: a primeira linha com a coluna do nome.
+  const chavesNome = COLUNAS_FIXAS_ACOMP.find(c => c.nome === 'nome').chaves;
+  const indiceCabecalho = matriz.slice(0, PLANILHA_ACOMP.LINHAS_ATE_CABECALHO)
+    .findIndex(linha => linha.some(titulo => chavesNome.includes(chaveColunaImportacao(titulo))));
+  if (indiceCabecalho < 0) {
+    throw new Error(`Não achei o cabeçalho na aba "${aba}": falta a coluna "nome". Os nomes das colunas precisam ser iguais aos do modelo ("Baixar modelo").`);
+  }
+
+  // Colunas: as fixas pelo nome; as outras, se o título é de uma normativa
+  // (também as desativadas: o servidor explica por que fica de fora).
+  const porChave = new Map();
+  COLUNAS_FIXAS_ACOMP.forEach(c => c.chaves.forEach(chave => porChave.set(chave, c.nome)));
+  const normativas = new Set(((acomp.dados && acomp.dados.nomesNormativas) || []).map(chaveColunaImportacao));
+  const mapa = {};
+  const colunasNormativa = [];
+  const ignoradas = [];
+  matriz[indiceCabecalho].forEach((titulo, indice) => {
+    const texto = textoCelulaAcomp(titulo);
+    const chave = chaveColunaImportacao(texto);
+    if (!chave) return;
+    const fixa = porChave.get(chave);
+    if (fixa && !(fixa in mapa)) mapa[fixa] = indice;
+    else if (fixa) ignoradas.push({ titulo: texto, motivo: 'coluna repetida' });
+    else if (normativas.has(chave)) colunasNormativa.push({ titulo: texto, indice });
+    else ignoradas.push({ titulo: texto, motivo: 'não é uma coluna do modelo nem uma normativa cadastrada (não foi enviada)' });
+  });
+  if (!('cargo' in mapa)) throw new Error('Falta a coluna "cargo" no cabeçalho. Os nomes das colunas precisam ser iguais aos do modelo ("Baixar modelo").');
+  const indicesNormativa = new Set(colunasNormativa.map(c => c.indice));
+
+  const linhas = [];
+  for (let i = indiceCabecalho + 1; i < matriz.length; i++) {
+    const valores = matriz[i];
+    const campo = nome => (mapa[nome] === undefined ? '' : valorCelulaAcomp(XLSX, nome, valores[mapa[nome]]));
+    const numero = inicio.r + i + 1;
+    const nome = campo('nome');
+    const cargo = campo('cargo');
+    if (!nome && !cargo) {
+      // Sem nome e sem cargo: linha de setor (uma célula só, fora das
+      // normativas, como "2 - FRIOS") ou linha vazia do modelo antigo.
+      const preenchidas = valores.map((v, j) => [j, textoCelulaAcomp(v)]).filter(([, v]) => v);
+      if (preenchidas.length === 1 && !indicesNormativa.has(preenchidas[0][0])) linhas.push({ numero, cabecalhoSetor: preenchidas[0][1] });
+      continue;
+    }
+    linhas.push({
+      numero, lojaId: campo('lojaId'), setor: campo('setor'), nome, cargo, admissao: campo('admissao'), situacao: campo('situacao'),
+      marcas: colunasNormativa.map(c => textoCelulaAcomp(valores[c.indice]))
+    });
+  }
+  return {
+    aba: livro.SheetNames.length > 1 ? aba : '',
+    ignoradas,
+    planilha: { temColunaLoja: 'lojaId' in mapa, lojaPadrao: acomp.lojaId, colunas: colunasNormativa.map(c => c.titulo), linhas }
+  };
+}
+
+on('change', '[data-acomp-arquivo]', async campo => {
+  const arquivo = campo.files && campo.files[0];
+  // Escolher o mesmo arquivo de novo (depois de corrigi-lo) dispara outra leitura.
+  campo.value = '';
+  if (!arquivo || etapaPlanilhaAcomp || !acomp.dados) return;
+  if (temPendenciasAcomp()) return toast(`Salve ou descarte antes de importar: ${textoPendentesAcomp()}.`, 'error');
+  const sessao = state.sessao;
+  const mes = acomp.mes;
+  const lojaId = acomp.lojaId;
+  marcarEtapaPlanilhaAcomp('Lendo planilha…');
+  try {
+    // Deixa o navegador mostrar o spinner antes da leitura, que trava a tela.
+    await proximoQuadro();
+    const lido = await lerPlanilhaAcomp(arquivo);
+    const funcionarios = lido.planilha.linhas.filter(l => l.cabecalhoSetor === undefined).length;
+    if (!funcionarios) throw new Error('Nenhum funcionário abaixo do cabeçalho (linhas sem nome e sem cargo não contam).');
+    if (lido.planilha.linhas.length > PLANILHA_ACOMP.MAXIMO_LINHAS) {
+      throw new Error(`A planilha tem ${lido.planilha.linhas.length} linhas; o máximo por importação é ${PLANILHA_ACOMP.MAXIMO_LINHAS}. Divida o arquivo.`);
+    }
+    marcarEtapaPlanilhaAcomp(`Conferindo ${plural(funcionarios, 'linha', 'linhas')}…`);
+    const analise = await apiOk('previsualizarPlanilhaAcomp', state.usuario.login, state.senha, mes, lido.planilha);
+    if (sessao !== state.sessao) return;
+    Object.assign(impAcomp, { mes, lojaId, nomeArquivo: arquivo.name, aba: lido.aba, planilha: lido.planilha, ignoradasNoArquivo: lido.ignoradas, analise });
+    abrirRevisaoPlanilhaAcomp();
+  } catch (erro) {
+    if (sessao === state.sessao) toast(erro.message, 'error');
+  } finally {
+    marcarEtapaPlanilhaAcomp('');
+  }
+});
+
+// ── REVISÃO ─────────────────────────────────────────────────
+const temAlgoParaGravarAcomp = a => a.novos + a.atualizados + a.marcacoes > 0;
+
+function htmlTabelaPlanilhaAcomp(titulo, cabecalho, linhas, { aberta = false, dica = '' } = {}) {
+  if (!linhas.length) return '';
+  return `
+    <details class="cal-import-details" ${aberta ? 'open' : ''}>
+      <summary>${esc(titulo)} (${linhas.length})</summary>
+      ${dica ? `<p class="hint">${esc(dica)}</p>` : ''}
+      <div class="hours-table-wrap">
+        <table class="hours-table acomp-imp-tabela">
+          <thead><tr>${cabecalho.map(c => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead>
+          <tbody>${linhas.map(celulas => `<tr>${celulas.map((c, i) => (i
+            ? `<td${typeof c === 'number' ? ' class="is-num"' : ''}>${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join('')}</tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </details>`;
+}
+
+function textoLinhasAcomp(numeros) {
+  const mostradas = numeros.slice(0, PLANILHA_ACOMP.LINHAS_POR_AVISO).join(', ');
+  const resto = numeros.length - PLANILHA_ACOMP.LINHAS_POR_AVISO;
+  return resto > 0 ? `${mostradas} e mais ${resto}` : mostradas;
+}
+
+function htmlRevisaoPlanilhaAcomp() {
+  const a = impAcomp.analise;
+  const numero = (rotulo, valor, classe = '') => `<div class="cal-import-stat ${classe}"><span>${esc(rotulo)}</span><strong>${esc(valor)}</strong></div>`;
+  const loja = lojaPorId(impAcomp.lojaId);
+  const semColunaLoja = impAcomp.planilha.temColunaLoja ? '' :
+    ` O arquivo não tem a coluna lojaId: todos vão para <strong>${esc(loja ? rotuloLoja(loja) : impAcomp.lojaId)}</strong>.`;
+  const porStatus = STATUS_ACOMP.filter(s => a.porStatus[s.valor]).map(s => `${a.porStatus[s.valor]} ${s.rotulo.toLowerCase()}`).join(', ');
+  const situacoes = [a.desativados ? plural(a.desativados, 'desativação', 'desativações') : '', a.reativados ? plural(a.reativados, 'reativação', 'reativações') : '']
+    .filter(Boolean).join(' e ');
+  const ignoradas = impAcomp.ignoradasNoArquivo.concat(a.colunasIgnoradas);
+  return `
+    <p class="modal__lead">Arquivo <strong>${esc(impAcomp.nomeArquivo)}</strong>${impAcomp.aba ? ` (aba ${esc(impAcomp.aba)})` : ''}, marcações de
+      <strong>${esc(rotuloMes(impAcomp.mes).toLowerCase())}</strong>. Nada foi gravado ainda.${semColunaLoja}</p>
+    <div class="cal-import-stats acomp-imp-stats">
+      ${numero('Funcionários', a.funcionarios)}
+      ${numero('Novos', a.novos, a.novos ? 'is-ok' : '')}
+      ${numero('Alterados', a.atualizados)}
+      ${numero('Marcações', a.marcacoes, a.marcacoes ? 'is-ok' : '')}
+      ${numero('Sem mudança', a.semMudanca)}
+      ${numero('Descartadas', a.descartadas.length, a.descartadas.length ? 'is-bad' : '')}
+    </div>
+    <p class="hint">Funcionários: linhas válidas do arquivo. Novos e alterados: cadastros que serão criados ou mudados. Marcações: células que mudam o status do mês;
+      as que já estão iguais contam em "sem mudança". Descartadas: linhas que não entram (motivo abaixo).
+      ${porStatus ? `Marcações: ${esc(porStatus)}.` : ''} ${situacoes ? `Inclui ${esc(situacoes)}.` : ''}
+</p>
+    ${a.porLoja.length > 1 ? htmlTabelaPlanilhaAcomp('Por unidade', ['Unidade', 'Funcionários', 'Novos', 'Alterados', 'Marcações'],
+      a.porLoja.map(l => [l.codigo + ' - ' + l.unidade, l.funcionarios, l.novos, l.atualizados, l.marcacoes]), { aberta: true }) : ''}
+    ${htmlTabelaPlanilhaAcomp('Linhas descartadas', ['Linha', 'Motivo'], a.descartadas.map(d => [d.numero, d.motivos.join(' ')]), { aberta: true })}
+    ${htmlTabelaPlanilhaAcomp('Avisos', ['Linhas', 'Aviso'], a.avisos.map(x => [textoLinhasAcomp(x.linhas), x.mensagem]), { aberta: true,
+      dica: 'A linha entra; só o campo ou a célula citada fica como estava.' })}
+    ${htmlTabelaPlanilhaAcomp('Funcionários novos', ['Linha', 'Unidade', 'Setor', 'Nome', 'Cargo'], a.listaNovos.map(f => [f.numero, f.unidade, f.setor, f.nome, f.cargo]))}
+    ${htmlTabelaPlanilhaAcomp('Cadastros alterados', ['Linha', 'Nome', 'O que muda'], a.listaAtualizados.map(f => [f.numero, f.nome, f.mudancas]))}
+    ${htmlTabelaPlanilhaAcomp('Cargos novos', ['Cargo'], a.cargosNovos.map(c => [c]), { dica: 'Passam a ser sugeridos em todas as unidades.' })}
+    ${htmlTabelaPlanilhaAcomp('Colunas ignoradas', ['Coluna', 'Motivo'], ignoradas.map(c => [c.titulo, c.motivo]))}
+    ${htmlTabelaPlanilhaAcomp('Normativas lidas do arquivo', ['Normativa'], a.colunasReconhecidas.map(n => [n]))}
+    ${htmlTabelaPlanilhaAcomp('Normativas que não estão no arquivo', ['Normativa'], a.normativasFora.map(n => [n]), { dica: 'Ficam como estão.' })}`;
+}
+
+function abrirRevisaoPlanilhaAcomp() {
+  limparAlerta('alertaAcompImportacao');
+  $('acompImportacaoConteudo').innerHTML = htmlRevisaoPlanilhaAcomp();
+  const botao = $('btnAcompImportar');
+  const gravar = temAlgoParaGravarAcomp(impAcomp.analise);
+  botao.textContent = gravar ? 'Gravar planilha' : 'Nada para gravar';
+  botao.disabled = !gravar;
+  abrirModal('dlgAcompImportacao');
+}
+
+acoes['acomp-confirmar-importacao'] = async () => {
+  if (temPendenciasAcomp()) return mostrarAlerta('alertaAcompImportacao', `Salve ou descarte antes de importar: ${textoPendentesAcomp()}.`);
+  const sessao = state.sessao;
+  await comBotaoCarregando($('btnAcompImportar'), 'Gravando...', async () => {
+    try {
+      const resposta = await apiOk('importarPlanilhaAcomp', state.usuario.login, state.senha, impAcomp.mes, impAcomp.planilha);
+      if (sessao !== state.sessao) return;
+      registrarGravacaoPropria(resposta);
+      fecharModal('dlgAcompImportacao');
+      toast(resposta.mensagem);
+      carregarDadosAcomp({ silencioso: true });
+    } catch (erro) {
+      if (sessao === state.sessao) mostrarAlerta('alertaAcompImportacao', erro.message);
+    }
+  });
+};
+
+// ── MODELO E DOWNLOAD ───────────────────────────────────────
+const cabecalhoPlanilhaAcomp = normativas => COLUNAS_FIXAS_ACOMP.map(c => c.nome).concat(normativas);
+
+// comDados: o mês do arquivo baixado ('' no modelo).
+function linhasOrientacaoAcomp(comDados) {
+  const linhaNormativas = ['(uma por normativa)', 'Não',
+    `Uma coluna por normativa, com o nome igual ao da plataforma (aba "listas"). Valores: ${VALORES_NORMATIVA_ACOMP} (OK vale como REALIZADO). Em branco ou "-", fica como está.`];
+  return [
+    ['Acompanhamento normativas — como preencher'],
+    [],
+    ['Coluna', 'Obrigatória', 'Como preencher'],
+    ...COLUNAS_FIXAS_ACOMP.map(c => [c.nome, c.obrigatoria, c.orientacao]),
+    linhaNormativas,
+    [],
+    ['Regras gerais'],
+    ['1. Os nomes das colunas precisam ser iguais aos da aba "acompanhamento". A ordem não importa. Colunas a mais (código, CPF, horas...) são ignoradas e nem são enviadas à plataforma.'],
+    ['2. Linha sem unidade, setor, nome ou cargo é descartada inteira. Admissão e situação são opcionais: fora do formato, só o campo é ignorado e o resto da linha entra.'],
+    ['3. As marcações vão para o mês aberto na tela no momento da importação. Só é gravado o que muda; o mês seguinte começa com o que estiver gravado.'],
+    ['4. N/A não muda pela planilha: só na base (botão "Não aplicáveis" na tela). Célula de normativa N/A no setor continua N/A, com o que for escrito nela; N/A escrito em normativa que se aplica ao setor é ignorado. Os dois casos aparecem nos avisos da revisão.'],
+    ['5. Funcionário desativado não recebe marcações. Para reativar, escreva ATIVO na situação; para desativar, DESATIVADO.'],
+    [`6. Arquivo Excel/ODS com mais de uma aba: a dos funcionários precisa se chamar "acompanhamento". Máximo de ${PLANILHA_ACOMP.MAXIMO_LINHAS} linhas por arquivo.`],
+    ['7. Antes de gravar, a plataforma mostra a revisão: funcionários novos e alterados, marcações, linhas descartadas (com o motivo) e avisos. Nada é gravado sem confirmar.'],
+    ['8. A planilha antiga das lojas também é aceita: o título em cima, as linhas de setor ("2 - FRIOS") e as linhas de total são reconhecidos. Sem a coluna lojaId, tudo vai para a unidade aberta na tela.'],
+    ...(comDados ? [[`9. Este arquivo traz o que está gravado em ${rotuloMes(comDados).toLowerCase()} nas unidades do seu alcance (desativados por último, sem marcações). Dá para corrigir e importar de volta: só o que mudar é gravado.`]] : [])
+  ];
+}
+
+// Só consulta dos códigos: a quantidade de funcionários quem informa é a plataforma (na tela).
+function linhasUnidadesAcomp() {
+  // lojaId: a sigla (ADM, CDM...) ou o número, como no modelo do Calendário (codigoUnidadePorId).
+  return [['lojaId', 'Unidade', 'Regional']].concat(lojasAcomp().map(l => [
+    codigoUnidadePorId(l.id), l.nome, l.regional || ''
+  ]));
+}
+
+function linhasListasAcomp() {
+  const d = acomp.dados || {};
+  const colunas = [
+    (d.setores || []).map(s => s.nome),
+    STATUS_ACOMP.map(s => s.valor),
+    (d.normativas || []).map(n => n.nome),
+    (d.cargos || []).slice().sort(compararNomes)
+  ];
+  const total = Math.max(...colunas.map(c => c.length));
+  const linhas = [['Setores', 'Status', 'Normativas', 'Cargos cadastrados']];
+  for (let i = 0; i < total; i++) linhas.push(colunas.map(c => (c[i] === undefined ? '' : c[i])));
+  return linhas;
+}
+
+// Abas: "acompanhamento" (cabeçalho e, no download, as linhas), "orientacoes",
+// "unidades" e "listas".
+async function baixarLivroAcomp(nomeArquivo, normativas, dados = [], mes = '') {
+  const XLSX = await carregarSheetJS();
+  const livro = XLSX.utils.book_new();
+  const folha = (linhas, larguras) => Object.assign(XLSX.utils.aoa_to_sheet(linhas), { '!cols': larguras.map(wch => ({ wch })) });
+  const cabecalho = cabecalhoPlanilhaAcomp(normativas);
+  const larguras = { lojaId: 8, unidade: 28, setor: 18, nome: 40, cargo: 32, admissao: 12, situacao: 13 };
+  const principal = folha([cabecalho].concat(dados), cabecalho.map(nome => larguras[nome] || Math.min(Math.max(nome.length + 2, 14), 28)));
+  if (dados.length) principal['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: dados.length, c: cabecalho.length - 1 } }) };
+  XLSX.utils.book_append_sheet(livro, principal, PLANILHA_ACOMP.ABA);
+  XLSX.utils.book_append_sheet(livro, folha(linhasOrientacaoAcomp(mes), [22, 12, 120]), 'orientacoes');
+  XLSX.utils.book_append_sheet(livro, folha(linhasUnidadesAcomp(), [10, 36, 22]), 'unidades');
+  XLSX.utils.book_append_sheet(livro, folha(linhasListasAcomp(), [24, 16, 44, 36]), 'listas');
+  XLSX.writeFile(livro, nomeArquivo);
+}
+
+acoes['acomp-baixar-modelo'] = botao => comBotaoCarregando(botao, 'Preparando...', async () => {
+  try {
+    await baixarLivroAcomp(PLANILHA_ACOMP.ARQUIVO_MODELO, normativasAcomp().map(n => n.nome));
+  } catch (erro) {
+    toast(erro.message, 'error');
+  }
+});
+
+acoes['acomp-baixar-planilha'] = botao => comBotaoCarregando(botao, 'Preparando...', async () => {
+  const sessao = state.sessao;
+  try {
+    const resposta = await apiOk('exportarAcompanhamento', state.usuario.login, state.senha, acomp.mes);
+    if (sessao !== state.sessao) return;
+    if (!resposta.linhas.length) return toast('Nenhum funcionário cadastrado nas unidades do seu alcance.', 'info');
+    await baixarLivroAcomp(`acompanhamento_normativas_${resposta.mes}.xlsx`, resposta.normativas, resposta.linhas, resposta.mes);
+  } catch (erro) {
+    if (sessao === state.sessao) toast(erro.message, 'error');
+  }
 });
 </script>
 
@@ -10720,7 +12675,8 @@ const FUNCAO_DE_CADA_ARQUIVO = {
   app_catalog: 'registrarAPartirDoTema', app_classes: 'salvarTurmaAutor', app_certifications: 'salvarEdicaoCertificacao',
   app_users: 'aplicarSituacaoNaTela', app_corrections: 'abrirCorrecao', app_hours: 'salvarHorasDoMes',
   app_calendar: 'gravarLinhaCalendario', app_calendar_import: 'baixarLivroCalendario', app_normativas: 'renderNormativas',
-  app_perfis: 'renderPerfis'
+  app_perfis: 'renderPerfis', app_acompanhamento: 'renderAcompanhamento',
+  app_acompanhamento_planilha: 'lerPlanilhaAcomp'
 };
 
 (function verificarArquivosCarregados() {
@@ -10740,7 +12696,7 @@ const FUNCAO_DE_CADA_ARQUIVO = {
 
 // ── ABAS ────────────────────────────────────────────────────
 // Na ordem da barra lateral (as setas do teclado seguem esta ordem).
-const ABAS_PAINEL = ['turmas', 'catalogo', 'meus', 'usuarios', 'correcoes', 'calendario', 'horas', 'normativas', 'perfis', 'config'];
+const ABAS_PAINEL = ['turmas', 'catalogo', 'meus', 'usuarios', 'correcoes', 'calendario', 'horas', 'normativas', 'acompanhamento', 'perfis', 'config'];
 
 function mudarAba(aba) {
   const anterior = state.abaAtiva;
@@ -10760,6 +12716,7 @@ function mudarAba(aba) {
   if (aba === 'horas') renderHoras();
   if (aba === 'calendario') renderCalendario();
   if (aba === 'normativas') renderNormativas();
+  if (aba === 'acompanhamento') renderAcompanhamento();
   if (aba === 'perfis') renderPerfis();
 }
 
@@ -10774,6 +12731,7 @@ function aplicarPermissoesNaTela() {
   $('aba-horas').hidden = !pode('vePainelHoras');
   $('aba-calendario').hidden = !podeVerCalendario();
   $('aba-normativas').hidden = !podeVerNormativas();
+  $('aba-acompanhamento').hidden = !podeVerAcompanhamento();
   $('aba-perfis').hidden = !podeVerPerfis();
   $('aba-correcoes').hidden = !podeVerCorrecoes();
   // "Somente com correção solicitada" em Meus registros: sem acesso, os registros chegam sem a correção.
@@ -10784,7 +12742,8 @@ function aplicarPermissoesNaTela() {
   atualizarFiltrosExtrasTurmas();
   if ((state.abaAtiva === 'horas' && !pode('vePainelHoras')) || (state.abaAtiva === 'calendario' && !podeVerCalendario()) ||
       (state.abaAtiva === 'correcoes' && !podeVerCorrecoes()) || (state.abaAtiva === 'normativas' && !podeVerNormativas()) ||
-      (state.abaAtiva === 'perfis' && !podeVerPerfis())) mudarAba('turmas');
+      (state.abaAtiva === 'perfis' && !podeVerPerfis()) ||
+      (state.abaAtiva === 'acompanhamento' && !podeVerAcompanhamento())) mudarAba('turmas');
 }
 
 on('click', '[data-aba]', el => {
@@ -10927,6 +12886,7 @@ function entrarNoPainel(usuario, senha, { restaurada = false, dados = null } = {
   restaurarFiltrosTurmas();
   restaurarFiltroNormativas();
   restaurarFiltroPerfis();
+  restaurarAcompanhamento();
   atualizarCabecalhoUsuario();
   $('telaAcesso').hidden = true;
   $('telaPainel').hidden = false;
@@ -11053,6 +13013,8 @@ function aplicarDadosPainel(dados, silencioso) {
   if (state.abaAtiva === 'calendario') renderCalendarioSemAtrapalhar();
   if (state.abaAtiva === 'normativas') renderNormativas();
   if (state.abaAtiva === 'perfis') renderPerfis();
+  // O acompanhamento tem carga própria: confere se outra pessoa mudou algo.
+  if (state.abaAtiva === 'acompanhamento') recarregarAcompanhamentoSilencioso();
 
   if (silencioso && jaTinhaDados) {
     const novos = state.turmas.filter(t => !idsAnteriores.has(t.idAplicacao)).length;
