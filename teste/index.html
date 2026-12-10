@@ -1322,7 +1322,7 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
 .acomp-desativados tbody th { font-weight: 500; color: var(--muted); }
 .acomp-desativados tr.is-pend > * { background: var(--yellow-bg); }
 
-/* Barra do rodapé: seleção ("Marcar como") e alterações não salvas. */
+/* Barra do rodapé: alterações não salvas. */
 .acomp-barra {
   position: sticky; bottom: var(--space-3); z-index: 5; display: grid; gap: var(--space-2);
   margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius);
@@ -1333,16 +1333,34 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
 .acomp-barra__linha + .acomp-barra__linha { padding-top: var(--space-2); border-top: 1px solid var(--border-soft); }
 .acomp-barra__texto { font-size: var(--text-sm); color: var(--ink); }
 .acomp-barra__texto strong { color: var(--ink-strong); }
-.acomp-barra__status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.acomp-barra__rotulo { font-size: var(--text-xs); color: var(--muted); }
 .acomp-barra__acoes { display: flex; gap: var(--space-2); margin-left: auto; }
-.acomp-marcar {
-  height: 30px; padding: 0 12px; border: 1px solid var(--tone); border-radius: var(--radius-pill);
-  background: var(--tone-bg); color: var(--tone); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer;
-}
-.acomp-marcar:hover:not(:disabled) { background: var(--tone); color: var(--surface); }
-.acomp-marcar:disabled { opacity: .4; cursor: not-allowed; }
 .acomp-resumo-lista .acomp-cel { width: auto; min-width: 72px; height: 22px; }
+
+/* Menu da seleção: flutua ao lado da célula clicada (posição calculada no app_acompanhamento). */
+.acomp-menu {
+  position: fixed; z-index: 60; width: 200px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); transition: opacity .12s;
+}
+.acomp-menu[hidden] { display: none; }
+/* Segurando Ctrl/Shift: transparente, para clicar nas células que ficam embaixo. */
+.acomp-menu.is-transparente { opacity: .15; pointer-events: none; }
+.acomp-menu__topo { margin-bottom: 4px; padding: 4px 8px 8px; border-bottom: 1px solid var(--border-soft); font-size: var(--text-xs); color: var(--muted); }
+.acomp-menu__topo strong { color: var(--ink-strong); }
+.acomp-menu__lista { display: grid; gap: 2px; }
+.acomp-menu__item {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer;
+}
+.acomp-menu__item:hover:not(:disabled), .acomp-menu__item:focus-visible { background: var(--tone-bg); color: var(--tone); outline: none; }
+.acomp-menu__item:disabled { opacity: .4; cursor: not-allowed; }
+.acomp-menu__item.is-atual { font-weight: 600; }
+.acomp-menu__item.is-atual::after { content: '✓'; margin-left: auto; color: var(--tone); }
+.acomp-menu__cor { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--tone); }
+.acomp-menu__dica { display: grid; gap: 3px; margin: 6px 0 0; padding: 8px 8px 2px; border-top: 1px solid var(--border-soft); font-size: 11px; line-height: 1.4; color: var(--muted); }
+.acomp-menu__dica kbd {
+  padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-alt);
+  font: inherit; font-size: 10px; font-weight: 600; color: var(--ink);
+}
 
 /* Janela "Não aplicáveis": setores nas linhas, normativas nas colunas. */
 .modal--xwide { width: min(1200px, calc(100% - 24px)); }
@@ -11037,9 +11055,10 @@ window.addEventListener('beforeunload', evento => {
 // Uma grade por loja e mês: uma linha por funcionário (agrupados por setor)
 // e uma coluna por normativa. O nome fica fixo ao rolar para os lados.
 //
-// MARCAR: cada célula se seleciona com um clique; a caixinha no título da
-// normativa seleciona a coluna inteira (os funcionários visíveis). Com algo
-// selecionado, a barra do rodapé mostra os status: um clique marca todas as
+// MARCAR: clicar numa célula abre, ao lado dela, o menu com os status.
+// Como numa planilha, Ctrl (⌘) + clique junta células e Shift + clique
+// seleciona um intervalo; a caixinha no título da normativa soma a coluna
+// inteira (os funcionários visíveis). Um status do menu vale para todas as
 // selecionadas. INSS e Suspenso são individuais: só ficam disponíveis com
 // células de um funcionário só.
 // N/A: a normativa não se aplica ao setor (ou à loja toda), definido em "Não
@@ -11075,8 +11094,9 @@ const acomp = {
   carregandoDe: '', erro: '', erroDe: '',
   // Índices montados a cada carga (indexarAcomp).
   naoAplicavel: new Set(), setorPorId: new Map(), funcionarioPorId: new Map(),
-  // Seleção: chaves "idFuncionario|idNormativa".
-  selecao: new Set(),
+  // Seleção: chaves "idFuncionario|idNormativa". ancora: última célula clicada
+  // (início do Shift + clique). menuAncora: seletor do elemento ao lado do qual o menu abre.
+  selecao: new Set(), ancora: '', menuAncora: '',
   // Pendentes: "idFuncionario|idNormativa" => status; idFuncionario => ativo (true/false).
   pendentes: new Map(), situacoes: new Map(),
   desativadosAbertos: false,
@@ -11085,9 +11105,10 @@ const acomp = {
 };
 
 function restaurarAcompanhamento() {
-  Object.assign(acomp, { lojaId: '', mes: '', setor: '', busca: '', dados: null, carregandoDe: '', erro: '', erroDe: '', desativadosAbertos: false });
+  Object.assign(acomp, { lojaId: '', mes: '', setor: '', busca: '', dados: null, carregandoDe: '', erro: '', erroDe: '', desativadosAbertos: false, ancora: '', menuAncora: '' });
   acomp.pedido++;
   [acomp.selecao, acomp.pendentes, acomp.situacoes, acomp.naEdicao].forEach(c => c.clear());
+  if ($('acompMenu')) $('acompMenu').hidden = true;
   $('busca-acomp').value = '';
   atualizarSeloAcomp();
 }
@@ -11240,7 +11261,7 @@ function htmlCelulaAcomp(f, n, editar) {
   const titulo = esc(tituloCelulaAcomp(f, n, valor, pendente));
   if (!editar || !ativoAtualAcomp(f) || celulaNaAcomp(f.id, n.id)) return `<td class="acomp-td"><span class="${classes}" title="${titulo}">${esc(status.curto)}</span></td>`;
   const selecionada = acomp.selecao.has(chave);
-  return `<td class="acomp-td"><button type="button" class="${classes}${selecionada ? ' is-sel' : ''}" data-action="acomp-cel" data-k="${esc(chave)}" aria-pressed="${selecionada}" title="${titulo}">${esc(status.curto)}</button></td>`;
+  return `<td class="acomp-td"><button type="button" class="${classes}${selecionada ? ' is-sel' : ''}" data-action="acomp-cel" data-k="${esc(chave)}" aria-pressed="${selecionada}" aria-haspopup="menu" title="${titulo}">${esc(status.curto)}</button></td>`;
 }
 
 function htmlSituacaoAcomp(f, editar) {
@@ -11378,35 +11399,123 @@ function renderFiltrosAcomp() {
   renderPlanilhaAcoesAcomp();
 }
 
-function renderBarraAcomp(celulas) {
+// Barra do rodapé: só as alterações não salvas (a marcação é no menu da seleção).
+function renderBarraAcomp() {
   const barra = $('acompBarra');
-  const selecionadas = celulas.filter(c => acomp.selecao.has(c.k));
-  const funcionarios = new Set(selecionadas.map(c => c.f)).size;
   const pendentes = acomp.pendentes.size + acomp.situacoes.size;
-  barra.hidden = !selecionadas.length && !pendentes;
-  const individual = funcionarios > 1;
-  const selecao = selecionadas.length ? `
-    <div class="acomp-barra__linha">
-      <span class="acomp-barra__texto"><strong>${esc(plural(selecionadas.length, 'célula selecionada', 'células selecionadas'))}</strong> · ${esc(plural(funcionarios, 'funcionário', 'funcionários'))}</span>
-      <div class="acomp-barra__status" role="group" aria-label="Marcar as selecionadas como">
-        <span class="acomp-barra__rotulo">Marcar como</span>
-        ${STATUS_ACOMP.map(s => {
-          const travado = !s.emLote && individual;
-          return `<button type="button" class="acomp-marcar ${s.classe}" data-action="acomp-marcar" data-status="${esc(s.valor)}"${travado
-            ? ` disabled title="${esc(s.rotulo)} é individual: selecione células de um funcionário só."` : ''}>${esc(s.rotulo)}</button>`;
-        }).join('')}
-      </div>
-      <button type="button" class="link-btn" data-action="acomp-limpar-selecao">Limpar seleção</button>
-    </div>` : '';
-  const salvar = pendentes ? `
+  barra.hidden = !pendentes;
+  definirHtml(barra, pendentes ? `
     <div class="acomp-barra__linha">
       <span class="acomp-barra__texto">${esc(textoPendentesAcomp())}</span>
       <div class="acomp-barra__acoes">
         <button type="button" class="btn btn--ghost" data-action="acomp-descartar">Descartar</button>
         <button type="button" class="btn btn--primary" id="btnAcompSalvar" data-action="acomp-salvar">Salvar alterações</button>
       </div>
-    </div>` : '';
-  definirHtml(barra, selecao + salvar);
+    </div>` : '');
+}
+
+// ── MENU DA SELEÇÃO ─────────────────────────────────────────
+// Flutua ao lado da célula clicada (à direita; sem espaço, à esquerda; numa
+// tela estreita, embaixo). Fica fora da grade, no fim da página, para não
+// ser cortado pela rolagem da tabela. Aberto enquanto houver seleção.
+const TECLA_SOMAR_ACOMP = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
+const seletorCelulaAcomp = chave => `#acompConteudo button.acomp-cel[data-k="${CSS.escape(chave)}"]`;
+const seletorColunaAcomp = idNormativa => `#acompConteudo .acomp-caixa[data-norm="${CSS.escape(idNormativa)}"]`;
+
+function menuAcompEl() {
+  let menu = $('acompMenu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'acompMenu';
+    menu.className = 'acomp-menu';
+    menu.hidden = true;
+    document.body.appendChild(menu);
+  }
+  return menu;
+}
+
+function htmlMenuAcomp() {
+  const chaves = [...acomp.selecao];
+  const funcionarios = new Set(chaves.map(k => k.split('|')[0])).size;
+  // Status que todas as selecionadas já têm (fica com ✓).
+  const atuais = new Set(chaves.map(k => statusAtualAcomp(...k.split('|'))));
+  const atual = atuais.size === 1 ? [...atuais][0] : '';
+  const itens = STATUS_ACOMP.map(s => {
+    const travado = !s.emLote && funcionarios > 1;
+    return `<button type="button" role="menuitem" class="acomp-menu__item ${s.classe}${s.valor === atual ? ' is-atual' : ''}" data-action="acomp-marcar" data-status="${esc(s.valor)}"${travado
+      ? ` disabled title="${esc(s.rotulo)} é individual: selecione células de um funcionário só."` : ''}><span class="acomp-menu__cor" aria-hidden="true"></span>${esc(s.rotulo)}</button>`;
+  }).join('');
+  return `<div class="acomp-menu__topo"><strong>${esc(plural(chaves.length, 'célula', 'células'))}</strong> · ${esc(plural(funcionarios, 'funcionário', 'funcionários'))}</div>
+    <div class="acomp-menu__lista" role="menu" aria-label="Marcar as selecionadas como">${itens}</div>
+    <p class="acomp-menu__dica"><span><kbd>${TECLA_SOMAR_ACOMP}</kbd> + clique: junta células</span><span><kbd>Shift</kbd> + clique: intervalo</span><span><kbd>Esc</kbd>: fecha</span></p>`;
+}
+
+function renderMenuAcomp() {
+  const menu = menuAcompEl();
+  const aberto = acomp.selecao.size > 0 && state.abaAtiva === 'acompanhamento';
+  if (!aberto) {
+    menu.hidden = true;
+    acomp.menuAncora = '';
+    return;
+  }
+  // Sem âncora (ou a âncora sumiu): a última célula selecionada.
+  if (!acomp.menuAncora || !document.querySelector(acomp.menuAncora)) acomp.menuAncora = seletorCelulaAcomp([...acomp.selecao].pop());
+  definirHtml(menu, htmlMenuAcomp());
+  menu.hidden = false;
+  posicionarMenuAcomp();
+}
+
+// Área da grade em que uma célula aparece de verdade: sem o cabeçalho, o
+// rodapé (% realizado) e a coluna do nome, que ficam fixos por cima.
+function areaVisivelGradeAcomp(wrap) {
+  const r = wrap.getBoundingClientRect();
+  const fundo = el => (el ? el.getBoundingClientRect() : null);
+  const cabecalho = fundo(wrap.querySelector('thead'));
+  const rodape = fundo(wrap.querySelector('tfoot'));
+  const nome = fundo(wrap.querySelector('.acomp-th-nome'));
+  return {
+    top: cabecalho ? Math.max(r.top, cabecalho.bottom) : r.top,
+    bottom: rodape ? Math.min(r.bottom, rodape.top) : r.bottom,
+    left: nome ? Math.max(r.left, nome.right) : r.left,
+    right: r.right
+  };
+}
+
+function posicionarMenuAcomp() {
+  const menu = $('acompMenu');
+  if (!menu || menu.hidden) return;
+  const alvo = acomp.menuAncora && document.querySelector(acomp.menuAncora);
+  const wrap = $('acompGradeWrap');
+  if (!alvo || !wrap) { menu.style.visibility = 'hidden'; return; }
+  const r = alvo.getBoundingClientRect();
+  // Célula rolada para fora da grade (nem um pedaço à vista): o menu some até ela voltar.
+  const area = alvo.closest('tbody') ? areaVisivelGradeAcomp(wrap) : wrap.getBoundingClientRect();
+  const minimo = 8;
+  const aVista = r.right - minimo > area.left && r.left + minimo < area.right && r.bottom - minimo > area.top && r.top + minimo < area.bottom;
+  menu.style.visibility = aVista ? '' : 'hidden';
+  const margem = 8;
+  const distancia = 6;
+  const largura = menu.offsetWidth;
+  const altura = menu.offsetHeight;
+  let left = r.right + distancia;
+  let top = r.top;
+  if (left + largura > innerWidth - margem) left = r.left - distancia - largura;
+  if (left < margem) {
+    left = Math.min(Math.max(margem, r.left), innerWidth - largura - margem);
+    top = r.bottom + distancia;
+  }
+  top = Math.max(margem, Math.min(top, innerHeight - altura - margem));
+  menu.style.left = Math.round(left) + 'px';
+  menu.style.top = Math.round(top) + 'px';
+}
+
+function fecharMenuAcomp({ focar = false } = {}) {
+  const ancora = acomp.menuAncora;
+  acomp.selecao.clear();
+  acomp.menuAncora = '';
+  renderAcompanhamento();
+  const el = focar && ancora && document.querySelector(ancora);
+  if (el) el.focus();
 }
 
 function textoPendentesAcomp() {
@@ -11430,7 +11539,9 @@ function renderAcompanhamento() {
   const vazio = (icon, titulo, texto, extra = '') => {
     definirHtml($('acompResumo'), '');
     definirHtml(conteudo, `<div class="empty">${icone(icon)}<strong>${esc(titulo)}</strong><span>${esc(texto)}</span>${extra}</div>`);
-    renderBarraAcomp([]);
+    acomp.selecao.clear();
+    renderBarraAcomp();
+    renderMenuAcomp();
   };
   if (!lojas.length) return vazio('store', 'Nenhuma loja no seu alcance', 'Seu perfil não está ligado a nenhuma loja.');
   const d = acomp.dados;
@@ -11444,7 +11555,9 @@ function renderAcompanhamento() {
     if (acomp.carregandoDe !== contextoAcomp()) carregarDadosAcomp();
     definirHtml($('acompResumo'), '');
     definirHtml(conteudo, '<div class="records"><div class="skeleton"></div><div class="skeleton"></div></div>');
-    renderBarraAcomp([]);
+    acomp.selecao.clear();
+    renderBarraAcomp();
+    renderMenuAcomp();
     return;
   }
   if (!d.normativas.length) return vazio('shield', 'Nenhuma normativa cadastrada', 'Rode a importação inicial (AcompanhamentoImportacao) ou crie uma normativa.');
@@ -11467,7 +11580,8 @@ function renderAcompanhamento() {
   const novoWrap = $('acompGradeWrap');
   if (novoWrap && rolagem && novoWrap !== wrap) { novoWrap.scrollLeft = rolagem.x; novoWrap.scrollTop = rolagem.y; }
   conteudo.querySelectorAll('[data-indeterminado]').forEach(el => { el.indeterminate = true; });
-  renderBarraAcomp(celulas);
+  renderBarraAcomp();
+  renderMenuAcomp();
   atualizarSeloAcomp();
 }
 
@@ -11588,25 +11702,61 @@ const buscarAcomp = debounce(() => {
 on('input', '#busca-acomp', () => buscarAcomp());
 
 // ── SELEÇÃO E MARCAÇÃO ──────────────────────────────────────
-acoes['acomp-cel'] = el => {
+// Como numa planilha: clique seleciona só a célula; Ctrl (⌘ no Mac) + clique
+// junta ou tira a célula da seleção; Shift + clique seleciona o retângulo
+// entre a última célula clicada e esta (com Ctrl junto, soma ao que já havia).
+// Clicar de novo na única célula selecionada fecha o menu.
+acoes['acomp-cel'] = (el, evento) => {
   const chave = el.dataset.k;
-  alternarNoConjunto(acomp.selecao, chave);
-  renderAcompMantendoFoco(`#acompConteudo [data-k="${CSS.escape(chave)}"]`);
+  const somar = evento.ctrlKey || evento.metaKey;
+  if (evento.shiftKey && acomp.ancora) {
+    const faixa = faixaAcomp(acomp.ancora, chave);
+    if (!somar) acomp.selecao.clear();
+    faixa.forEach(k => acomp.selecao.add(k));
+  } else if (somar) {
+    alternarNoConjunto(acomp.selecao, chave);
+    acomp.ancora = chave;
+  } else if (acomp.selecao.size === 1 && acomp.selecao.has(chave)) {
+    return fecharMenuAcomp({ focar: true });
+  } else {
+    acomp.selecao.clear();
+    acomp.selecao.add(chave);
+    acomp.ancora = chave;
+  }
+  // O menu fica ao lado de onde se clicou (também quando o Ctrl + clique tirou a célula).
+  acomp.menuAncora = seletorCelulaAcomp(chave);
+  renderAcompMantendoFoco(seletorCelulaAcomp(chave));
+  // Pelo teclado (Enter/Espaço), o foco vai para o menu.
+  if (evento.detail === 0) focarMenuAcomp();
 };
 
-// Caixinha da normativa: com a coluna toda selecionada, desmarca; senão, seleciona a coluna.
+// Células selecionáveis no retângulo entre duas células (linhas e colunas na ordem da grade).
+function faixaAcomp(chaveA, chaveB) {
+  const celulas = celulasSelecionaveisAcomp(gruposAcomp());
+  const linhas = [...new Set(celulas.map(c => c.f))];
+  const colunas = normativasAcomp().map(n => n.id);
+  const [fa, na] = chaveA.split('|');
+  const [fb, nb] = chaveB.split('|');
+  const l1 = linhas.indexOf(fa), l2 = linhas.indexOf(fb), c1 = colunas.indexOf(na), c2 = colunas.indexOf(nb);
+  if (l1 < 0 || l2 < 0 || c1 < 0 || c2 < 0) return [chaveB];
+  const dentro = (i, a, b) => i >= Math.min(a, b) && i <= Math.max(a, b);
+  return celulas.filter(c => dentro(linhas.indexOf(c.f), l1, l2) && dentro(colunas.indexOf(c.n), c1, c2)).map(c => c.k);
+}
+
+function focarMenuAcomp() {
+  const item = document.querySelector('#acompMenu:not([hidden]) .acomp-menu__item:not(:disabled)');
+  if (item) item.focus();
+}
+
+// Caixinha da normativa: com a coluna toda selecionada, desmarca; senão, soma a coluna à seleção.
 on('change', '.acomp-caixa', el => {
   const idNormativa = el.dataset.norm;
   const celulas = celulasSelecionaveisAcomp(gruposAcomp()).filter(c => c.n === idNormativa);
   const todas = celulas.length && celulas.every(c => acomp.selecao.has(c.k));
   celulas.forEach(c => acomp.selecao[todas ? 'delete' : 'add'](c.k));
-  renderAcompMantendoFoco(`#acompConteudo .acomp-caixa[data-norm="${CSS.escape(idNormativa)}"]`);
+  acomp.menuAncora = todas ? '' : seletorColunaAcomp(idNormativa);
+  renderAcompMantendoFoco(seletorColunaAcomp(idNormativa));
 });
-
-acoes['acomp-limpar-selecao'] = () => {
-  acomp.selecao.clear();
-  renderAcompanhamento();
-};
 
 acoes['acomp-marcar'] = el => {
   const status = STATUS_ACOMP.find(s => s.valor === el.dataset.status);
@@ -11617,9 +11767,52 @@ acoes['acomp-marcar'] = el => {
     return;
   }
   acomp.selecao.forEach(chave => definirStatusPendenteAcomp(chave, status.valor));
-  acomp.selecao.clear();
-  renderAcompanhamento();
+  fecharMenuAcomp({ focar: true });
 };
+
+// Fora do menu, das células e das caixinhas, um clique desfaz a seleção.
+// (A célula clicada já foi trocada pelo redesenho: fora da página, é ignorada.)
+document.addEventListener('click', evento => {
+  if (!acomp.selecao.size || !(evento.target instanceof Element) || !evento.target.isConnected) return;
+  if (evento.target.closest('#acompMenu, button.acomp-cel, .acomp-caixa')) return;
+  fecharMenuAcomp();
+});
+
+// Shift + clique numa célula não seleciona o texto da página.
+document.addEventListener('mousedown', evento => {
+  if (evento.shiftKey && evento.target instanceof Element && evento.target.closest('#acompConteudo button.acomp-cel')) evento.preventDefault();
+});
+
+// Esc fecha; setas andam pelo menu.
+on('keydown', '#acompMenu', (menu, evento) => {
+  const itens = [...menu.querySelectorAll('.acomp-menu__item:not(:disabled)')];
+  const i = itens.indexOf(document.activeElement);
+  if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
+    evento.preventDefault();
+    const passo = evento.key === 'ArrowDown' ? 1 : -1;
+    itens[(i + passo + itens.length) % itens.length].focus();
+  }
+});
+document.addEventListener('keydown', evento => {
+  if (evento.key === 'Escape' && acomp.selecao.size && !document.querySelector('dialog[open]')) {
+    evento.preventDefault();
+    fecharMenuAcomp({ focar: true });
+  }
+});
+
+// Segurando Ctrl/⌘ ou Shift, o menu fica transparente e deixa clicar nas células embaixo dele.
+function teclaDeSelecaoAcomp(evento) {
+  const menu = $('acompMenu');
+  if (menu) menu.classList.toggle('is-transparente', evento.ctrlKey || evento.metaKey || evento.shiftKey);
+}
+document.addEventListener('keydown', teclaDeSelecaoAcomp);
+document.addEventListener('keyup', teclaDeSelecaoAcomp);
+window.addEventListener('blur', () => { const menu = $('acompMenu'); if (menu) menu.classList.remove('is-transparente'); });
+
+// Rolagem (da grade ou da página) e mudança de tamanho: o menu acompanha a célula.
+const reposicionarMenuAcomp = () => { if (acomp.selecao.size) posicionarMenuAcomp(); };
+document.addEventListener('scroll', reposicionarMenuAcomp, true);
+window.addEventListener('resize', reposicionarMenuAcomp);
 
 acoes['acomp-situacao'] = el => {
   const f = acomp.funcionarioPorId.get(el.dataset.id);
