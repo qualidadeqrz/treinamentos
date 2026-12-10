@@ -10653,7 +10653,7 @@ on('keydown', '#painel-normativas', (el, evento) => {
 // "Novo cargo" cria uma linha na aba (criarPerfil_ em Perfis.gs).
 // O título da coluna da planilha só aparece para o cargo PERFIL_VE_COLUNAS
 // (Config.gs): o servidor manda mostraColunas.
-// Cargos na ordem GLOBAL > REGIONAL > LOCAL e, dentro de cada um, pelo ID.
+// Cargos: Suporte primeiro; depois GLOBAL > REGIONAL > LOCAL e, em cada um, pelo ID.
 // ============================================================
 
 // Permissões por assunto, na ordem de "Minhas permissões". Coluna de marcar
@@ -10740,9 +10740,14 @@ const veColunasPerfis = () => !!(state.perfisConfig && state.perfisConfig.mostra
 const nomeCampoPerfil = chave => veColunasPerfis() ? tituloColunaPerfil(chave)
   : (CONFIGURACOES_PERFIL[chave] || [])[0] || textoPermissaoPerfil(chave);
 
-// GLOBAL, depois REGIONAL, depois LOCAL (vazia conta como LOCAL); no mesmo nível, pelo ID.
+// O cargo Suporte sempre em primeiro. Mesmo nome de PERFIL_VE_COLUNAS (Config.gs):
+// renomeou o cargo na planilha, mude nos dois.
+const CARGO_PRIMEIRO_PERFIS = 'Suporte';
+const ehCargoPrimeiro = perfil => chaveNomeCargo(perfil.nome) === chaveNomeCargo(CARGO_PRIMEIRO_PERFIS);
+// Depois dele, GLOBAL, REGIONAL e LOCAL (vazia conta como LOCAL); no mesmo nível, pelo ID.
 const nivelPerfil = perfil => NIVEL_ABRANGENCIA[perfil.abrangencia] || NIVEL_ABRANGENCIA.LOCAL;
 const ordenarPerfis = perfis => [...perfis].sort((a, b) =>
+  ehCargoPrimeiro(b) - ehCargoPrimeiro(a) ||
   nivelPerfil(b) - nivelPerfil(a) || (Number(a.id) - Number(b.id)) || compararNomes(String(a.id), String(b.id)));
 const ehProprioCargo = perfil => !!(state.usuario && state.usuario.perfil && String(state.usuario.perfil.id) === String(perfil.id));
 const permissoesExistentes = () => colunasDaTela().filter(c => c.tipo === 'permissao' && c.existe).map(c => c.chave);
