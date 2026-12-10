@@ -12135,7 +12135,12 @@ const PLANILHA_ACOMP = Object.freeze({
 // maiúsculas, acentos e espaços (chaves: os nomes aceitos de cada coluna).
 const COLUNAS_FIXAS_ACOMP = [
   { nome: 'lojaId', chaves: ['lojaid', 'idloja'], obrigatoria: 'Sim',
-    orientacao: 'Número da unidade (lista na aba "unidades"). Sem esta coluna no arquivo, todas as linhas vão para a unidade aberta na tela. Só entram unidades do seu alcance.' },
+    // Siglas vêm do servidor (as mesmas da planilha do Calendário): por isso o getter.
+    get orientacao() {
+      const siglas = state.calendarioSiglas.filter(s => s.nome).map(s => `${s.nome} = ${s.sigla}`).join('; ');
+      return 'Código da unidade, como na aba "unidades": o número da loja' + (siglas ? ` ou a sigla (${siglas})` : '') +
+        '. GERAL não vale aqui. Sem esta coluna no arquivo, todas as linhas vão para a unidade aberta na tela. Só entram unidades do seu alcance.';
+    } },
   { nome: 'unidade', chaves: ['unidade'], obrigatoria: 'Não', consulta: true,
     orientacao: 'Só para consulta (nome da unidade): a importação ignora esta coluna.' },
   { nome: 'setor', chaves: ['setor'], obrigatoria: 'Sim',
@@ -12363,7 +12368,7 @@ function htmlRevisaoPlanilhaAcomp() {
       ${porStatus ? `Marcações: ${esc(porStatus)}.` : ''} ${situacoes ? `Inclui ${esc(situacoes)}.` : ''}
 </p>
     ${a.porLoja.length > 1 ? htmlTabelaPlanilhaAcomp('Por unidade', ['Unidade', 'Funcionários', 'Novos', 'Alterados', 'Marcações'],
-      a.porLoja.map(l => [l.lojaId + ' - ' + l.unidade, l.funcionarios, l.novos, l.atualizados, l.marcacoes]), { aberta: true }) : ''}
+      a.porLoja.map(l => [l.codigo + ' - ' + l.unidade, l.funcionarios, l.novos, l.atualizados, l.marcacoes]), { aberta: true }) : ''}
     ${htmlTabelaPlanilhaAcomp('Linhas descartadas', ['Linha', 'Motivo'], a.descartadas.map(d => [d.numero, d.motivos.join(' ')]), { aberta: true })}
     ${htmlTabelaPlanilhaAcomp('Avisos', ['Linhas', 'Aviso'], a.avisos.map(x => [textoLinhasAcomp(x.linhas), x.mensagem]), { aberta: true,
       dica: 'A linha entra; só o campo ou a célula citada fica como estava.' })}
@@ -12431,8 +12436,9 @@ function linhasOrientacaoAcomp(comDados) {
 
 function linhasUnidadesAcomp() {
   const contagem = (acomp.dados && acomp.dados.contagemLojas) || {};
+  // lojaId: a sigla (ADM, CDM...) ou o número, como no modelo do Calendário (codigoUnidadePorId).
   return [['lojaId', 'Unidade', 'Regional', 'Funcionários ativos']].concat(lojasAcomp().map(l => [
-    /^\d+$/.test(String(l.id)) ? Number(l.id) : l.id, l.nome, l.regional || '', contagem[String(l.id)] || 0
+    codigoUnidadePorId(l.id), l.nome, l.regional || '', contagem[String(l.id)] || 0
   ]));
 }
 
