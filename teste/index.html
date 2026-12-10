@@ -12434,11 +12434,11 @@ function linhasOrientacaoAcomp(comDados) {
   ];
 }
 
+// Só consulta dos códigos: a quantidade de funcionários quem informa é a plataforma (na tela).
 function linhasUnidadesAcomp() {
-  const contagem = (acomp.dados && acomp.dados.contagemLojas) || {};
   // lojaId: a sigla (ADM, CDM...) ou o número, como no modelo do Calendário (codigoUnidadePorId).
-  return [['lojaId', 'Unidade', 'Regional', 'Funcionários ativos']].concat(lojasAcomp().map(l => [
-    codigoUnidadePorId(l.id), l.nome, l.regional || '', contagem[String(l.id)] || 0
+  return [['lojaId', 'Unidade', 'Regional']].concat(lojasAcomp().map(l => [
+    codigoUnidadePorId(l.id), l.nome, l.regional || ''
   ]));
 }
 
@@ -12468,7 +12468,7 @@ async function baixarLivroAcomp(nomeArquivo, normativas, dados = [], mes = '') {
   if (dados.length) principal['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: dados.length, c: cabecalho.length - 1 } }) };
   XLSX.utils.book_append_sheet(livro, principal, PLANILHA_ACOMP.ABA);
   XLSX.utils.book_append_sheet(livro, folha(linhasOrientacaoAcomp(mes), [22, 12, 120]), 'orientacoes');
-  XLSX.utils.book_append_sheet(livro, folha(linhasUnidadesAcomp(), [10, 36, 22, 18]), 'unidades');
+  XLSX.utils.book_append_sheet(livro, folha(linhasUnidadesAcomp(), [10, 36, 22]), 'unidades');
   XLSX.utils.book_append_sheet(livro, folha(linhasListasAcomp(), [24, 16, 44, 36]), 'listas');
   XLSX.writeFile(livro, nomeArquivo);
 }
