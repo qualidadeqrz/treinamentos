@@ -1195,8 +1195,13 @@ input.sheet-date__native { position: absolute; inset: 0; width: 100%; height: 10
 .norm-card__mais[open] > summary { border-bottom: 1px solid var(--border-soft); }
 
 /* ── ACOMPANHAMENTO NORMATIVAS (app_acompanhamento) ─────── */
-/* Muitas colunas: a área do painel fica mais larga nesta aba. */
-.shell:has(> #painel-acompanhamento:not([hidden])) { max-width: 1480px; }
+/* Muitas colunas: nesta aba a grade usa a largura toda, com as duas margens
+   iguais. Com a barra lateral fechada, o conteúdo já tem 52px à esquerda
+   (o botão de abrir a barra); o mesmo vai para a direita. */
+.shell:has(> #painel-acompanhamento:not([hidden])) { max-width: none; }
+@media (min-width: 900px) {
+  #telaPainel:not(.menu-aberto):not(.perfil-aberto) .painel-corpo:has(#painel-acompanhamento:not([hidden])) { padding-right: 52px; }
+}
 .acomp-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .acomp-head .hours-head__title { margin-bottom: 0; }
 .acomp-head__acoes { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
