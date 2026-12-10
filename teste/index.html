@@ -565,6 +565,9 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
 /* ── TELA PERFIS (app_perfis) ───────────────────────────────── */
 /* Mestre-detalhe: no celular, um seletor de cargo em cima; a partir de 900px,
    a lista de cargos fica fixa à esquerda e o detalhe à direita. */
+.perfis-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-4); }
+.perfis-head > div { flex: 1 1 360px; min-width: 0; }
+.perfis-head > .btn { flex: none; }
 .perfis-intro { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
 .perfis-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .perfis-cargos__titulo, .perfis-cargos__lista { display: none; }
@@ -585,11 +588,20 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
   grid-column: 2; grid-row: 1 / span 2; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px;
   border-radius: var(--radius-pill); background: var(--yellow-bg); color: var(--yellow); font-size: var(--text-xs); font-weight: 700;
 }
+/* A partir de 900px a lista de cargos tem rolagem própria: fica presa logo
+   abaixo do cabeçalho do painel (67px, o mesmo topo das barras laterais) e
+   termina acima da barra de alterações não salvas, quando ela aparece. */
 @media (min-width: 900px) {
   .perfis-layout { grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
-  .perfis-cargos { position: sticky; top: var(--space-4); max-height: calc(100vh - 2 * var(--space-4)); overflow-y: auto; }
+  .perfis-cargos {
+    --perfis-cargos-topo: calc(67px + var(--space-4));
+    --perfis-cargos-rodape: var(--space-4);
+    position: sticky; top: var(--perfis-cargos-topo); max-height: calc(100vh - var(--perfis-cargos-topo) - var(--perfis-cargos-rodape));
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  }
+  #painel-perfis:has(#perfisBarra:not([hidden])) .perfis-cargos { --perfis-cargos-rodape: 96px; }
   .perfis-cargos__select { display: none; }
-  .perfis-cargos__titulo { display: block; }
+  .perfis-cargos__titulo { display: block; position: sticky; top: 0; z-index: 1; margin: 0; padding-top: var(--space-1); padding-bottom: var(--space-2); background: var(--bg); }
   .perfis-cargos__lista { display: grid; }
 }
 
@@ -1925,9 +1937,14 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
          pendentes até "Salvar alterações" (barra no rodapé). Busca e filtros ficam
          fora das áreas redesenhadas para não perder o foco enquanto se digita. -->
     <section class="panel" role="tabpanel" id="painel-perfis" aria-labelledby="aba-perfis" hidden>
-      <header class="hours-head">
-        <h2 class="hours-head__title">Perfis</h2>
-        <p class="hint perfis-intro">Permissões de cada cargo da aba Perfis. Ligue e desligue o que precisar e clique em <strong>Salvar alterações</strong>: a mudança vale para todas as contas do cargo.</p>
+      <header class="hours-head perfis-head">
+        <div>
+          <h2 class="hours-head__title">Perfis</h2>
+          <p class="hint perfis-intro">Permissões de cada cargo. Ligue e desligue o que precisar e clique em <strong>Salvar alterações</strong>: a mudança vale para todas as contas do cargo.</p>
+        </div>
+        <button type="button" class="btn btn--secondary" id="btnNovoPerfil" data-action="novo-perfil">
+          <svg class="icon"><use href="#i-plus"></use></svg>Novo cargo
+        </button>
       </header>
       <div class="perfis-layout">
         <nav class="perfis-cargos" aria-label="Cargos">
@@ -2472,6 +2489,39 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
 </dialog>
 
 <!-- ════════════════════════════════════════════════════════
+     JANELA: CARGO NOVO (tela Perfis, app_perfis)
+═════════════════════════════════════════════════════════ -->
+<dialog class="modal modal--narrow" id="dlgPerfilNovo" aria-labelledby="dlgPerfilNovoTitulo" data-confirmar-fechamento>
+  <form class="modal__box" id="formPerfilNovo" novalidate>
+    <header class="modal__header">
+      <h2 class="modal__title" id="dlgPerfilNovoTitulo">Novo cargo</h2>
+      <button type="button" class="modal__close" data-action="fechar-modal" aria-label="Fechar"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </header>
+    <div class="modal__body">
+      <div id="alertaPerfilNovo"></div>
+      <div class="field">
+        <label for="perfilNovoNome">Nome do cargo<span class="req" aria-hidden="true">*</span></label>
+        <input type="text" id="perfilNovoNome" maxlength="60" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="perfilNovoOrigem">Copiar permissões de</label>
+        <select id="perfilNovoOrigem" aria-describedby="perfilNovoOrigemHint"></select>
+        <p class="hint" id="perfilNovoOrigemHint">Começa igual ao cargo escolhido: permissões, quantidades e dias. Depois de criar, ajuste o que precisar e salve.</p>
+      </div>
+      <div class="field">
+        <label for="perfilNovoAbrangencia">Abrangência<span class="req" aria-hidden="true">*</span></label>
+        <select id="perfilNovoAbrangencia" aria-describedby="perfilNovoAbrangenciaHint"></select>
+        <p class="hint" id="perfilNovoAbrangenciaHint">Onde o cargo vê e atua: LOCAL (as unidades da pessoa), REGIONAL (as da regional) ou GLOBAL (todas).</p>
+      </div>
+    </div>
+    <footer class="modal__footer">
+      <button type="button" class="btn btn--ghost" data-action="fechar-modal">Cancelar</button>
+      <button type="submit" class="btn btn--primary" id="btnPerfilNovoCriar">Criar cargo</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- ════════════════════════════════════════════════════════
      JANELA: PONTOS DE ATENÇÃO
      (avisos dos selos ao lado do título do Calendário previsão e do
      Painel de horas, montados por app_calendar e app_hours)
@@ -2909,17 +2959,30 @@ async function comBotaoCarregando(botao, textoCarregando, fn) {
   }
 }
 
+// Uma chamada ao servidor que pode não voltar nunca (conexão caída no meio,
+// servidor travado) vira erro depois de "ms": o botão destrava e a pessoa
+// sabe o que houve. A chamada segue no servidor: quem usa confere depois se
+// gravou. O erro leva prazoEsgotado = true.
+function comPrazo(promessa, ms, mensagem) {
+  let temporizador;
+  const prazo = new Promise((_, rejeitar) => {
+    temporizador = setTimeout(() => rejeitar(Object.assign(new Error(mensagem), { prazoEsgotado: true })), ms);
+  });
+  return Promise.race([promessa, prazo]).finally(() => clearTimeout(temporizador));
+}
+
 // Ação sobre um registro: confirma (quando há confirmação), chama o servidor
 // com o botão travado (um clique duplo não dispara duas vezes), avisa e
 // recarrega o painel. chamada devolve a resposta, ou null quando a pessoa
 // desiste no meio (nada foi gravado). aoConcluir(resposta), opcional, roda
 // antes do aviso; devolvendo false, o aviso e a recarga ficam por conta dele.
-// Devolve a resposta, ou null quando nada foi feito.
-async function executarAcao({ confirmacao, botao, chamada, aoConcluir }) {
+// textoBotao: o que o botão diz enquanto espera (vazio = só o círculo, para
+// botões de ícone). Devolve a resposta, ou null quando nada foi feito.
+async function executarAcao({ confirmacao, botao, textoBotao = '', chamada, aoConcluir }) {
   if (confirmacao && !(await confirmar(Object.assign({ rotuloCancelar: 'Cancelar' }, confirmacao)))) return null;
   const sessao = state.sessao;
   try {
-    const resposta = await (botao ? comBotaoCarregando(botao, '', chamada) : chamada());
+    const resposta = await (botao ? comBotaoCarregando(botao, textoBotao, chamada) : chamada());
     if (!resposta || sessao !== state.sessao) return null;
     if (aoConcluir && aoConcluir(resposta) === false) return resposta;
     toast(resposta.mensagem);
@@ -10587,6 +10650,10 @@ on('keydown', '#painel-normativas', (el, evento) => {
 // pedia confirmação, o que deixava lento mudar várias permissões e não
 // dava para desfazer. "Descartar" volta ao que está na planilha.
 // As demais colunas (abrangência, quantidades, dias) aparecem só para leitura.
+// "Novo cargo" cria uma linha na aba (criarPerfil_ em Perfis.gs).
+// O título da coluna da planilha só aparece para o cargo PERFIL_VE_COLUNAS
+// (Config.gs): o servidor manda mostraColunas.
+// Cargos na ordem GLOBAL > REGIONAL > LOCAL e, dentro de cada um, pelo ID.
 // ============================================================
 
 // Permissões por assunto, na ordem de "Minhas permissões". Coluna de marcar
@@ -10624,18 +10691,23 @@ const REQUISITOS_PERMISSAO_PERFIL = (() => {
   };
 })();
 
-// Colunas que não são de marcar (só leitura): o que cada uma decide e o
-// texto para quando está vazia.
+// Colunas que não são de marcar (só leitura): [nome na tela, o que decide,
+// texto para quando está vazia]. O título da coluna da planilha aparece só
+// para quem vê as colunas.
 const CONFIGURACOES_PERFIL = {
-  abrangencia: ['Onde o cargo vê e atua: LOCAL (as unidades da pessoa), REGIONAL (as da regional) ou GLOBAL (todas).', 'LOCAL'],
-  quantidadeLojas: ['Máximo de lojas ligadas a uma conta LOCAL.', 'Sem máximo'],
-  maximoAtivos: ['Contas ativas do cargo por loja (LOCAL), por regional (REGIONAL) ou no total (GLOBAL).', 'Sem limite'],
-  divisaoParticipantes: ['Até onde divide participantes numa turma: GLOBAL, REGIONAL ou LOCAL (não divide).', 'LOCAL (não divide)'],
-  visualizaUsuarios: ['Quem o cargo vê na aba Usuários.', 'Vale a abrangência'],
-  diasUteisPrazo: ['Até qual dia útil do mês seguinte ainda registra o mês anterior (0 = só no próprio mês).', 'Padrão'],
-  diaInicioCalendario: ['Janela de preenchimento do calendário. Os dois dias vazios = sem prazo; só um preenchido = travado.', 'Vazio'],
-  diaFimCalendario: ['Janela de preenchimento do calendário. Os dois dias vazios = sem prazo; só um preenchido = travado.', 'Vazio']
+  abrangencia: ['Abrangência', 'Onde o cargo vê e atua: LOCAL (as unidades da pessoa), REGIONAL (as da regional) ou GLOBAL (todas).', 'LOCAL'],
+  quantidadeLojas: ['Lojas por conta', 'Máximo de lojas ligadas a uma conta LOCAL.', 'Sem máximo'],
+  maximoAtivos: ['Contas ativas', 'Contas ativas do cargo por loja (LOCAL), por regional (REGIONAL) ou no total (GLOBAL).', 'Sem limite'],
+  divisaoParticipantes: ['Divisão de participantes', 'Até onde divide participantes numa turma: GLOBAL, REGIONAL ou LOCAL (não divide).', 'LOCAL (não divide)'],
+  visualizaUsuarios: ['Quem vê em Usuários', 'Quem o cargo vê na aba Usuários.', 'Vale a abrangência'],
+  diasUteisPrazo: ['Prazo de registro', 'Até qual dia útil do mês seguinte ainda registra o mês anterior (0 = só no próprio mês).', 'Padrão'],
+  diaInicioCalendario: ['Início do calendário', 'Janela de preenchimento do calendário. Os dois dias vazios = sem prazo; só um preenchido = travado.', 'Vazio'],
+  diaFimCalendario: ['Fim do calendário', 'Janela de preenchimento do calendário. Os dois dias vazios = sem prazo; só um preenchido = travado.', 'Vazio']
 };
+
+// Espera máxima pelo servidor ao gravar: passou disso, o botão destrava e a
+// tela recarrega para mostrar o que ficou na planilha.
+const PRAZO_GRAVACAO_PERFIS_MS = 90000;
 
 // Filtro "Mostrar": [valor, rótulo, a permissão entra?].
 const SITUACOES_PERMISSAO_PERFIL = [
@@ -10662,6 +10734,16 @@ const perfilDaTela = id => perfisDaTela().find(p => String(p.id) === String(id))
 const colunaDaTela = chave => colunasDaTela().find(c => c.chave === chave) || null;
 const tituloColunaPerfil = chave => (colunaDaTela(chave) || {}).titulo || chave;
 const textoPermissaoPerfil = chave => TEXTOS_PERMISSAO[chave] || tituloColunaPerfil(chave);
+// Só o cargo PERFIL_VE_COLUNAS (Config.gs) vê o título das colunas da aba Perfis.
+const veColunasPerfis = () => !!(state.perfisConfig && state.perfisConfig.mostraColunas);
+// Nome de um campo ou permissão nos avisos: o título da coluna só para quem vê as colunas.
+const nomeCampoPerfil = chave => veColunasPerfis() ? tituloColunaPerfil(chave)
+  : (CONFIGURACOES_PERFIL[chave] || [])[0] || textoPermissaoPerfil(chave);
+
+// GLOBAL, depois REGIONAL, depois LOCAL (vazia conta como LOCAL); no mesmo nível, pelo ID.
+const nivelPerfil = perfil => NIVEL_ABRANGENCIA[perfil.abrangencia] || NIVEL_ABRANGENCIA.LOCAL;
+const ordenarPerfis = perfis => [...perfis].sort((a, b) =>
+  nivelPerfil(b) - nivelPerfil(a) || (Number(a.id) - Number(b.id)) || compararNomes(String(a.id), String(b.id)));
 const ehProprioCargo = perfil => !!(state.usuario && state.usuario.perfil && String(state.usuario.perfil.id) === String(perfil.id));
 const permissoesExistentes = () => colunasDaTela().filter(c => c.tipo === 'permissao' && c.existe).map(c => c.chave);
 
@@ -10704,7 +10786,10 @@ function limparPendentesObsoletosPerfis() {
 // Por que a permissão não pode ser alterada ('' = pode). O servidor confere de novo.
 function motivoTravaPermissao(perfil, chave) {
   const coluna = colunaDaTela(chave);
-  if (!coluna.existe) return `A coluna "${coluna.titulo}" não existe na aba Perfis. Crie a coluna na planilha para usar esta permissão.`;
+  if (!coluna.existe) {
+    return veColunasPerfis() ? `A coluna "${coluna.titulo}" não existe na aba Perfis. Crie a coluna na planilha para usar esta permissão.`
+      : 'Esta permissão ainda não está na planilha. Peça ao suporte para incluí-la.';
+  }
   if (chave === 'telaPerfis' && valorSalvoPerfil(perfil, chave) && ehProprioCargo(perfil)) return 'Você não pode tirar esta permissão do seu próprio cargo.';
   return '';
 }
@@ -10713,7 +10798,7 @@ function avisoRequisitoPerfil(perfil, chave) {
   const requisito = REQUISITOS_PERMISSAO_PERFIL[chave];
   const efetivo = perfilComPendentes(perfil);
   if (!requisito || efetivo[chave] !== true || requisito[0](efetivo)) return '';
-  return `Sem efeito por enquanto: precisa de "${tituloColunaPerfil(requisito[1])}" ${requisito[2]}.`;
+  return `Sem efeito por enquanto: precisa de "${nomeCampoPerfil(requisito[1])}" ${requisito[2]}.`;
 }
 
 // Grupos com as permissões que o servidor mandou; as que não estão em
@@ -10732,7 +10817,7 @@ function gruposVisiveisPerfil(perfil) {
   const termo = normStr(filtroPerfis.busca);
   const situacao = SITUACOES_PERMISSAO_PERFIL.find(s => s[0] === filtroPerfis.situacao) || SITUACOES_PERMISSAO_PERFIL[0];
   const passa = chave => situacao[2](valorAtualPerfil(perfil, chave)) &&
-    (!termo || normStr(textoPermissaoPerfil(chave) + ' ' + tituloColunaPerfil(chave)).includes(termo));
+    (!termo || normStr(textoPermissaoPerfil(chave) + (veColunasPerfis() ? ' ' + tituloColunaPerfil(chave) : '')).includes(termo));
   return gruposPermissoesPerfil().map(([titulo, itens]) => [titulo, itens.filter(passa)]).filter(([, itens]) => itens.length);
 }
 
@@ -10762,7 +10847,7 @@ function renderCargosPerfis(perfis, existentes) {
 
 function valorConfiguracaoPerfil(perfil, coluna) {
   const valor = perfil[coluna.chave];
-  const vazio = (CONFIGURACOES_PERFIL[coluna.chave] || [])[1] || 'Vazio';
+  const vazio = (CONFIGURACOES_PERFIL[coluna.chave] || [])[2] || 'Vazio';
   if (valor === null || valor === undefined || valor === '') return vazio;
   if (coluna.tipo === 'dia' && valor === 0) return 'Inválido (use 1 a 31)';
   return String(valor);
@@ -10790,12 +10875,12 @@ function htmlConfiguracoesPerfil(perfil) {
       </summary>
       <dl class="perfis-config__grid">${colunas.map(c => `
         <div class="perfis-config__item">
-          <dt>${esc(c.titulo)}</dt>
+          <dt>${esc(nomeCampoPerfil(c.chave))}</dt>
           <dd>${esc(valorConfiguracaoPerfil(perfil, c))}</dd>
-          ${CONFIGURACOES_PERFIL[c.chave] ? `<small>${esc(CONFIGURACOES_PERFIL[c.chave][0])}</small>` : ''}
+          ${CONFIGURACOES_PERFIL[c.chave] ? `<small>${esc(CONFIGURACOES_PERFIL[c.chave][1])}</small>` : ''}
         </div>`).join('')}
       </dl>
-      <p class="hint">Só leitura: estes campos mudam direto na aba Perfis da planilha.</p>
+      <p class="hint">Só leitura: estes campos mudam direto na planilha.</p>
     </details>`;
 }
 
@@ -10841,18 +10926,19 @@ function htmlPermissaoPerfil(perfil, chave) {
   const trava = motivoTravaPermissao(perfil, chave);
   const aviso = avisoRequisitoPerfil(perfil, chave);
   const id = 'perm-' + chave;
+  const veColunas = veColunasPerfis();
   return `
     <li class="perm-row${pendente ? ' is-pendente' : ''}${trava ? ' is-travada' : ''}">
       <div class="perm-row__text">
         <label class="perm-row__label" for="${id}">${esc(textoPermissaoPerfil(chave))}</label>
-        <span class="perm-row__coluna" id="${id}-coluna">Coluna: ${esc(coluna.titulo)}</span>
+        ${veColunas ? `<span class="perm-row__coluna" id="${id}-coluna">Coluna: ${esc(coluna.titulo)}</span>` : ''}
         ${trava ? `<span class="perm-row__nota">${icone('info', 'icon--sm')}${esc(trava)}</span>` : ''}
         ${aviso ? `<span class="perm-row__nota perm-row__nota--aviso">${icone('warning', 'icon--sm')}${esc(aviso)}</span>` : ''}
       </div>
       <div class="perm-row__controle">
         ${pendente ? '<span class="tag tone-yellow perm-row__tag">Não salvo</span>' : ''}
         <span class="perm-row__estado" aria-hidden="true">${ativa ? 'Ativa' : 'Desativada'}</span>
-        <button type="button" class="switch" id="${id}" role="switch" aria-checked="${ativa}" aria-describedby="${id}-coluna"
+        <button type="button" class="switch" id="${id}" role="switch" aria-checked="${ativa}"${veColunas ? ` aria-describedby="${id}-coluna"` : ''}
           data-action="alternar-permissao-perfil" data-chave="${esc(chave)}"${trava ? ' disabled' : ''}></button>
       </div>
     </li>`;
@@ -10906,7 +10992,8 @@ function renderPerfis() {
     definirHtml($('perfisGrupos'), '<div class="records"><div class="skeleton"></div><div class="skeleton"></div></div>');
     return;
   }
-  const perfis = perfisDaTela();
+  const perfis = ordenarPerfis(perfisDaTela());
+  $('busca-perfis').placeholder = veColunasPerfis() ? 'Buscar permissão ou coluna' : 'Buscar permissão';
   if (!perfis.length) {
     definirHtml($('perfisCargosLista'), '');
     definirHtml($('perfisCabecalho'), '');
@@ -10997,6 +11084,19 @@ function htmlResumoAlteracoesPerfis(lista) {
     </section>`).join('')}</div>`;
 }
 
+// Gravação com espera máxima (comPrazo em app_core): sem resposta a tempo, o
+// botão destrava e a tela recarrega para mostrar o que ficou na planilha (a
+// pendência que chegou a ser gravada some sozinha: limparPendentesObsoletosPerfis).
+async function gravarComPrazoPerfis(chamada) {
+  try {
+    return await comPrazo(chamada, PRAZO_GRAVACAO_PERFIS_MS,
+      'O servidor não respondeu a tempo. A tela foi recarregada: confira se a mudança ficou gravada antes de tentar de novo.');
+  } catch (erro) {
+    if (erro.prazoEsgotado) carregarPainel({ silencioso: true });
+    throw erro;
+  }
+}
+
 acoes['salvar-perfis'] = el => {
   const lista = [...perfisPendentes].map(([k, valor]) => {
     const [idPerfil, chave] = k.split('|');
@@ -11007,14 +11107,15 @@ acoes['salvar-perfis'] = el => {
   executarAcao({
     confirmacao: {
       titulo: 'Salvar alterações?',
-      texto: 'As permissões abaixo serão gravadas na aba Perfis e valem para todas as contas de cada cargo' +
+      texto: 'As permissões abaixo serão gravadas na planilha e valem para todas as contas de cada cargo' +
         (incluiProprio ? ', inclusive a sua.' : '.'),
       html: htmlResumoAlteracoesPerfis(lista),
       rotuloOk: 'Salvar ' + plural(lista.length, 'alteração', 'alterações'),
       rotuloCancelar: 'Voltar'
     },
     botao: el,
-    chamada: () => apiOk('alterarPermissoesPerfis', state.usuario.login, state.senha, lista),
+    textoBotao: 'Salvando…',
+    chamada: () => gravarComPrazoPerfis(apiOk('alterarPermissoesPerfis', state.usuario.login, state.senha, lista)),
     aoConcluir: resposta => {
       (resposta.alteradas || []).forEach(a => {
         const perfil = perfilDaTela(a.idPerfil);
@@ -11046,6 +11147,62 @@ acoes['descartar-perfis'] = async () => {
   renderPerfis();
   toast('Alterações descartadas.', 'info');
 };
+
+// ── CARGO NOVO ──────────────────────────────────────────────
+// Nome comparado como no servidor (chaveNomePerfil_): sem acentos,
+// maiúsculas e o "(a)" do feminino.
+const chaveNomeCargo = nome => normStr(String(nome || '').replace(/\([^)]*\)/g, ' ')).replace(/\s+/g, ' ');
+
+acoes['novo-perfil'] = () => {
+  if (!state.perfisConfig) return;
+  $('formPerfilNovo').reset();
+  limparAlerta('alertaPerfilNovo');
+  definirHtml($('perfilNovoAbrangencia'), opcoes([ABRANGENCIA.LOCAL, ABRANGENCIA.REGIONAL, ABRANGENCIA.GLOBAL].map(a => [a, a]), ABRANGENCIA.LOCAL));
+  definirHtml($('perfilNovoOrigem'), opcoes([['', 'Nenhum: todas as permissões desativadas']]
+    .concat(ordenarPerfis(perfisDaTela()).map(p => [String(p.id), `${p.nome} (${p.abrangencia || ABRANGENCIA.LOCAL})`])), ''));
+  abrirModal('dlgPerfilNovo');
+  $('perfilNovoNome').focus();
+};
+
+// Ao escolher o cargo de origem, a abrangência acompanha (dá para trocar depois).
+on('change', '#perfilNovoOrigem', el => {
+  const origem = perfilDaTela(el.value);
+  if (origem) $('perfilNovoAbrangencia').value = origem.abrangencia || ABRANGENCIA.LOCAL;
+});
+
+on('submit', '#formPerfilNovo', async () => {
+  const campo = $('perfilNovoNome');
+  const nome = campo.value.replace(/\s+/g, ' ').trim();
+  if (!nome) {
+    mostrarAlerta('alertaPerfilNovo', 'Informe o nome do cargo.');
+    return marcarCampoInvalido(campo, 'alertaPerfilNovo');
+  }
+  const repetido = perfisDaTela().find(p => chaveNomeCargo(p.nome) === chaveNomeCargo(nome));
+  if (repetido) {
+    mostrarAlerta('alertaPerfilNovo', `Já existe o cargo "${repetido.nome}".`);
+    return marcarCampoInvalido(campo, 'alertaPerfilNovo');
+  }
+  const dados = { nome, abrangencia: $('perfilNovoAbrangencia').value, copiarDe: $('perfilNovoOrigem').value };
+  const sessao = state.sessao;
+  try {
+    const resposta = await comBotaoCarregando($('btnPerfilNovoCriar'), 'Criando…', () =>
+      gravarComPrazoPerfis(apiOk('criarPerfil', state.usuario.login, state.senha, dados)));
+    if (sessao !== state.sessao) return;
+    fecharModal('dlgPerfilNovo');
+    // Já na tela, sem esperar a recarga: o cargo novo fica escolhido.
+    // (Uma recarga automática no meio do caminho pode já ter trazido o cargo.)
+    const novo = (lista, perfil) => { if (perfil && !lista.some(p => String(p.id) === String(perfil.id))) lista.push(perfil); };
+    novo(state.perfisConfig.perfis, resposta.perfil);
+    novo(state.perfis, resposta.perfilPublico);
+    Object.assign(filtroPerfis, { id: String(resposta.perfil.id), busca: '', situacao: '' });
+    $('busca-perfis').value = '';
+    renderPerfisMantendoFoco(`#perfisCargosLista [data-id="${CSS.escape(String(resposta.perfil.id))}"]`);
+    toast(resposta.mensagem);
+    registrarGravacaoPropria(resposta);
+  } catch (e) {
+    if (sessao === state.sessao) mostrarAlerta('alertaPerfilNovo', e.message);
+  }
+});
 
 // Fechar ou atualizar a página com alterações não salvas: o navegador pergunta antes.
 window.addEventListener('beforeunload', evento => {
