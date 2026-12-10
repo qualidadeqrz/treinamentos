@@ -1283,7 +1283,7 @@ button.acomp-nome:hover { color: var(--red); text-decoration: underline; text-un
 .acomp-grid tr.is-pend > .acomp-fixa { box-shadow: inset 3px 0 0 var(--yellow); }
 .acomp-grid tr.is-desativando > td:not(.acomp-td-info) { opacity: .45; }
 
-/* Linha do setor: caixinhas do setor inteiro e de cada normativa no setor. */
+/* Linha do setor: caixinha de cada normativa, que seleciona a coluna daquele setor. */
 .acomp-setor > th, .acomp-setor > td { background: var(--surface-alt); border-top: 1px solid var(--border); }
 .acomp-setor__nome { font-size: var(--text-xs); font-weight: 700; color: var(--ink-strong); text-transform: uppercase; letter-spacing: .02em; }
 .acomp-setor__nome small { padding: 1px 7px; border-radius: var(--radius-pill); background: var(--gray-bg); color: var(--muted); font-weight: 600; }
@@ -11057,8 +11057,9 @@ window.addEventListener('beforeunload', evento => {
 //
 // MARCAR: clicar numa célula abre, ao lado dela, o menu com os status.
 // Como numa planilha, Ctrl (⌘) + clique junta células e Shift + clique
-// seleciona um intervalo; a caixinha no título da normativa soma a coluna
-// inteira (os funcionários visíveis). Um status do menu vale para todas as
+// seleciona um intervalo; a caixinha de cada normativa na linha do setor
+// soma a coluna daquele setor (os funcionários visíveis): treinamento é
+// aplicado por setor, não para a loja toda de uma vez. Um status do menu vale para todas as
 // selecionadas. INSS e Suspenso são individuais: só ficam disponíveis com
 // células de um funcionário só.
 // N/A: a normativa não se aplica ao setor (ou à loja toda), definido em "Não
@@ -11208,24 +11209,28 @@ function gruposAcomp() {
   }));
 }
 
-// Células que dá para selecionar entre as visíveis (sem as N/A): [{ k, f, n (idNormativa) }].
+// Células que dá para selecionar entre as visíveis (sem as N/A):
+// [{ k, f, s (idSetor do grupo; '' = sem setor), n (idNormativa) }].
 function celulasSelecionaveisAcomp(grupos) {
   if (!podeEditarAcompanhamento()) return [];
   const celulas = [];
-  grupos.forEach(({ funcionarios }) => funcionarios.forEach(f => {
+  grupos.forEach(({ setor, funcionarios }) => funcionarios.forEach(f => {
     if (!ativoAtualAcomp(f)) return;
     normativasAcomp().forEach(n => {
-      if (!celulaNaAcomp(f.id, n.id)) celulas.push({ k: chaveCelulaAcomp(f.id, n.id), f: f.id, n: n.id });
+      if (!celulaNaAcomp(f.id, n.id)) celulas.push({ k: chaveCelulaAcomp(f.id, n.id), f: f.id, s: setor.id, n: n.id });
     });
   }));
   return celulas;
 }
 
-// Contagem por normativa numa passada só: { idNormativa: [selecionáveis, selecionadas] }.
-function contagemColunasAcomp(celulas) {
+const chaveSetorNormAcomp = (idSetor, idNormativa) => idSetor + '|' + idNormativa;
+
+// Contagem por setor e normativa numa passada só: { "idSetor|idNormativa": [selecionáveis, selecionadas] }.
+function contagemSetoresAcomp(celulas) {
   const contagem = {};
   celulas.forEach(c => {
-    const item = contagem[c.n] || (contagem[c.n] = [0, 0]);
+    const chave = chaveSetorNormAcomp(c.s, c.n);
+    const item = contagem[chave] || (contagem[chave] = [0, 0]);
     item[0]++;
     if (acomp.selecao.has(c.k)) item[1]++;
   });
@@ -11233,12 +11238,14 @@ function contagemColunasAcomp(celulas) {
 }
 
 // ── DESENHO ─────────────────────────────────────────────────
-// Caixinha no título da normativa: seleciona a coluna inteira.
-function htmlCaixaColunaAcomp(contagem, n) {
-  const [total, marcadas] = contagem[n.id] || [0, 0];
-  const todas = total > 0 && marcadas === total;
-  return `<input type="checkbox" class="acomp-caixa" data-norm="${esc(n.id)}" aria-label="${esc('Selecionar ' + n.nome + ' de todos os funcionários visíveis')}"` +
-    `${todas ? ' checked' : ''}${marcadas && !todas ? ' data-indeterminado="1"' : ''}${total ? '' : ' disabled'}>`;
+// Caixinha da normativa na linha do setor: seleciona a coluna daquele setor.
+// Sem nada para marcar no setor (todos N/A), não aparece.
+function htmlCaixaSetorAcomp(contagem, setor, n) {
+  const [total, marcadas] = contagem[chaveSetorNormAcomp(setor.id, n.id)] || [0, 0];
+  if (!total) return '';
+  const todas = marcadas === total;
+  return `<input type="checkbox" class="acomp-caixa" data-setor="${esc(setor.id)}" data-norm="${esc(n.id)}" aria-label="${esc('Selecionar ' + n.nome + ' do setor ' + setor.nome)}"` +
+    ` title="${esc(n.nome + ': selecionar todo o setor ' + setor.nome)}"${todas ? ' checked' : ''}${marcadas && !todas ? ' data-indeterminado="1"' : ''}>`;
 }
 
 function tituloCelulaAcomp(f, n, valor, pendente) {
@@ -11290,11 +11297,14 @@ function htmlLinhaFuncionarioAcomp(f, editar) {
   </tr>`;
 }
 
-function htmlLinhaSetorAcomp({ setor, funcionarios }) {
+function htmlLinhaSetorAcomp({ setor, funcionarios }, contagem, editar) {
+  const colunas = editar
+    ? '<td class="acomp-td-setor" colspan="3"></td>' + normativasAcomp().map(n => `<td class="acomp-td-setor">${htmlCaixaSetorAcomp(contagem, setor, n)}</td>`).join('')
+    : `<td class="acomp-td-setor" colspan="${3 + normativasAcomp().length}"></td>`;
   return `<tr class="acomp-setor">
     <th class="acomp-fixa acomp-setor__nome" scope="rowgroup"><div class="acomp-nome-box">
       <span>${esc(setor.nome)}</span><small>${funcionarios.length}</small></div></th>
-    <td class="acomp-td-setor" colspan="${3 + normativasAcomp().length}"></td>
+    ${colunas}
   </tr>`;
 }
 
@@ -11321,9 +11331,9 @@ function htmlGradeAcomp(grupos, contagem) {
   const editar = podeEditarAcompanhamento();
   const cabecalhos = normativasAcomp().map(n => `
     <th scope="col" class="acomp-th-norm" title="${esc(n.nome)}">
-      <div class="acomp-th-norm__box">${editar ? htmlCaixaColunaAcomp(contagem, n) : ''}<span>${esc(n.nome)}</span></div>
+      <div class="acomp-th-norm__box"><span>${esc(n.nome)}</span></div>
     </th>`).join('');
-  const corpo = grupos.map(g => htmlLinhaSetorAcomp(g) + g.funcionarios.map(f => htmlLinhaFuncionarioAcomp(f, editar)).join('')).join('');
+  const corpo = grupos.map(g => htmlLinhaSetorAcomp(g, contagem, editar) + g.funcionarios.map(f => htmlLinhaFuncionarioAcomp(f, editar)).join('')).join('');
   return `<div class="acomp-wrap" id="acompGradeWrap">
     <table class="acomp-grid">
       <thead><tr>
@@ -11424,7 +11434,7 @@ function renderBarraAcomp() {
 // ser cortado pela rolagem da tabela. Aberto enquanto houver seleção.
 const TECLA_SOMAR_ACOMP = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
 const seletorCelulaAcomp = chave => `#acompConteudo button.acomp-cel[data-k="${CSS.escape(chave)}"]`;
-const seletorColunaAcomp = idNormativa => `#acompConteudo .acomp-caixa[data-norm="${CSS.escape(idNormativa)}"]`;
+const seletorSetorNormAcomp = (idSetor, idNormativa) => `#acompConteudo .acomp-caixa[data-setor="${CSS.escape(idSetor)}"][data-norm="${CSS.escape(idNormativa)}"]`;
 
 function menuAcompEl() {
   let menu = $('acompMenu');
@@ -11571,7 +11581,7 @@ function renderAcompanhamento() {
   // Seleção de célula que sumiu (filtro, desativação) deixa de valer.
   const visiveis = new Set(celulas.map(c => c.k));
   [...acomp.selecao].forEach(k => { if (!visiveis.has(k)) acomp.selecao.delete(k); });
-  const contagem = contagemColunasAcomp(celulas);
+  const contagem = contagemSetoresAcomp(celulas);
 
   definirHtml($('acompResumo'), htmlResumoAcomp(grupos));
   const semFuncionarios = !grupos.length
@@ -11752,14 +11762,15 @@ function focarMenuAcomp() {
   if (item) item.focus();
 }
 
-// Caixinha da normativa: com a coluna toda selecionada, desmarca; senão, soma a coluna à seleção.
+// Caixinha da normativa no setor: com a coluna do setor toda selecionada,
+// desmarca; senão, soma a coluna do setor à seleção.
 on('change', '.acomp-caixa', el => {
-  const idNormativa = el.dataset.norm;
-  const celulas = celulasSelecionaveisAcomp(gruposAcomp()).filter(c => c.n === idNormativa);
+  const { setor: idSetor, norm: idNormativa } = el.dataset;
+  const celulas = celulasSelecionaveisAcomp(gruposAcomp()).filter(c => c.s === idSetor && c.n === idNormativa);
   const todas = celulas.length && celulas.every(c => acomp.selecao.has(c.k));
   celulas.forEach(c => acomp.selecao[todas ? 'delete' : 'add'](c.k));
-  acomp.menuAncora = todas ? '' : seletorColunaAcomp(idNormativa);
-  renderAcompMantendoFoco(seletorColunaAcomp(idNormativa));
+  acomp.menuAncora = todas ? '' : seletorSetorNormAcomp(idSetor, idNormativa);
+  renderAcompMantendoFoco(seletorSetorNormAcomp(idSetor, idNormativa));
 });
 
 acoes['acomp-marcar'] = el => {
