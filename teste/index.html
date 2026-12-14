@@ -458,7 +458,11 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
 @media (min-width: 600px) {
   .grid-2 { grid-template-columns: 1fr 1fr; }
   .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  /* Nome do colaborador e data de conclusão (certificação para várias pessoas). */
+  .grid-2--nome-data { grid-template-columns: minmax(0, 1fr) 190px; }
 }
+/* Atalho em link logo abaixo de um campo ("Usar esta data para todos"). */
+.field__acao { display: block; margin-top: 6px; font-size: var(--text-xs); }
 .readonly-value { min-height: var(--control-h); display: flex; align-items: center; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--gray-bg); color: var(--muted); }
 
 .duration { display: flex; align-items: center; gap: var(--space-2); }
@@ -2196,11 +2200,12 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
             <ul class="autocomplete__list" id="cert_tema_lista" data-role="lista" role="listbox" hidden></ul>
             <p class="hint" data-role="hint"></p>
           </div>
+          <!-- A data de conclusão fica no bloco de cada colaborador (app_certifications):
+               quem fez o mesmo curso pode ter concluído em dias diferentes. -->
           <div class="grid-2">
             <div class="field">
-              <label for="cert_data">Data de conclusão<span class="req" aria-hidden="true">*</span></label>
-              <input type="date" id="cert_data" data-prazo>
-              <p class="hint" data-role="prazo" hidden></p>
+              <label for="cert_facilitador">Facilitador<span class="req" aria-hidden="true">*</span></label>
+              <input type="text" id="cert_facilitador" placeholder="Instituição ou pessoa">
             </div>
             <div class="field">
               <span class="field__label" id="cert_dur_rotulo">Duração<span class="req" aria-hidden="true">*</span></span>
@@ -2211,10 +2216,6 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
             </div>
           </div>
           <div class="grid-2">
-            <div class="field">
-              <label for="cert_facilitador">Facilitador<span class="req" aria-hidden="true">*</span></label>
-              <input type="text" id="cert_facilitador" placeholder="Instituição ou pessoa">
-            </div>
             <div class="field">
               <label for="cert_qtd_pessoas">Colaboradores certificados<span class="req" aria-hidden="true">*</span></label>
               <input type="number" id="cert_qtd_pessoas" min="1" max="50" value="1">
@@ -5762,7 +5763,9 @@ acoes['excluir-turma'] = el => {
 // ============================================================
 // app_certifications — registro de certificados individuais.
 // Dois modos na mesma janela de "Nova turma":
-//  - 1 certificado por colaborador: uma certificação para várias pessoas;
+//  - 1 certificado por colaborador: uma certificação para várias pessoas,
+//    cada uma com a sua data de conclusão (o mesmo curso pode ter sido
+//    concluído em dias diferentes);
 //  - vários certificados: uma pessoa com certificações diferentes.
 // Cada certificado vira um registro próprio que soma horas à loja.
 // ============================================================
@@ -5809,8 +5812,6 @@ function prepararCertificacao(tema) {
   $('cert_qtd_pessoas').value = '1';
   $('cert_colaborador').value = '';
   $('cert_facilitador').value = '';
-  $('cert_data').value = '';
-  atualizarAvisoPrazo($('cert_data'));
   $('certPessoas').innerHTML = '';
   $('certCertificados').innerHTML = '';
   const container = document.querySelector('#certModoUnico .autocomplete');
@@ -5829,8 +5830,10 @@ function aplicarModoCertificacao() {
   $('cert_loja_hint').textContent = multiplo
     ? 'Todos os certificados deste cadastro serão vinculados a esta loja.'
     : 'Todos os colaboradores deste cadastro devem ser da mesma loja. Para outra loja, faça um novo cadastro.';
-  if (multiplo) sincronizarBlocos($('certCertificados'), quantidadeCampo('cert_qtd_por_pessoa'), blocoCertificado);
-  else sincronizarBlocos($('certPessoas'), quantidadeCampo('cert_qtd_pessoas'), blocoPessoa);
+  if (multiplo) return sincronizarBlocos($('certCertificados'), quantidadeCampo('cert_qtd_por_pessoa'), blocoCertificado);
+  const quantidade = quantidadeCampo('cert_qtd_pessoas');
+  sincronizarBlocos($('certPessoas'), quantidade, blocoPessoa);
+  $('certPessoas').querySelector('[data-action="cert-data-todos"]').hidden = quantidade < 2;
 }
 
 on('input', '#cert_qtd_por_pessoa', aplicarModoCertificacao);
@@ -5855,17 +5858,42 @@ function campoArquivoCertificado(id, rotuloId) {
     </div>`;
 }
 
+// Nome e data de conclusão lado a lado. O primeiro bloco traz o atalho
+// "Usar esta data para todos" (só aparece com dois ou mais colaboradores).
 function blocoPessoa(i) {
   return `
     <div class="subcard">
       <p class="subcard__title">Colaborador(a) ${i + 1}</p>
-      <div class="field">
-        <label for="cert_nome_${i}">Nome completo<span class="req" aria-hidden="true">*</span></label>
-        <input type="text" id="cert_nome_${i}" autocomplete="off">
+      <div class="grid-2 grid-2--nome-data">
+        <div class="field">
+          <label for="cert_nome_${i}">Nome completo<span class="req" aria-hidden="true">*</span></label>
+          <input type="text" id="cert_nome_${i}" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="cert_data_${i}">Data de conclusão<span class="req" aria-hidden="true">*</span></label>
+          <input type="date" id="cert_data_${i}" data-prazo>
+          <p class="hint" data-role="prazo" hidden></p>
+          ${i === 0 ? '<button type="button" class="link-btn field__acao" data-action="cert-data-todos" hidden>Usar esta data para todos</button>' : ''}
+        </div>
       </div>
       ${campoArquivoCertificado('cert_arquivo_' + i, 'cert_arquivo_rotulo_' + i)}
     </div>`;
 }
+
+// Copia a data do colaborador 1 para os demais (sobrescreve o que houver).
+acoes['cert-data-todos'] = () => {
+  const data = $('cert_data_0').value;
+  if (!data) {
+    toast('Preencha a data de conclusão do(a) colaborador(a) 1 primeiro.', 'error');
+    return $('cert_data_0').focus();
+  }
+  const campos = [...$('certPessoas').querySelectorAll('input[type="date"]')].slice(1);
+  campos.forEach(campo => {
+    campo.value = data;
+    atualizarAvisoPrazo(campo);
+  });
+  toast(`Data ${dataISOParaBR(data)} aplicada a ${plural(campos.length + 1, 'colaborador(a)', 'colaboradores')}.`);
+};
 
 function blocoCertificado(i) {
   return `
@@ -5904,18 +5932,26 @@ function blocoCertificado(i) {
 const nomeCompletoValido = nome => nome.split(/\s+/).filter(Boolean).length >= 2;
 const limparNome = valor => String(valor || '').trim().replace(/\s+/g, ' ');
 
-// numero: posição do certificado no modo múltiplo (vazio no modo único).
-function validarDuracaoEData(dataId, horasId, minutosId, numero) {
-  const sufixo = numero ? ' da certificação ' + numero : '';
+// de: complemento da mensagem quando há vários campos (" da certificação 2",
+// " do(a) colaborador(a) 3"); rotulo: prefixo do erro de data ("Certificação 2").
+// Vazios no campo único. O erro de prazo vale para todos e não leva prefixo.
+function lerDataConclusao(dataId, de = '', rotulo = '') {
   const data = $(dataId).value;
-  if (!data) throw new ErroCampo('Informe a data de conclusão' + sufixo + '.', dataId);
-  const duracao = lerDuracao(horasId, minutosId);
-  if (duracao.minutos > 59 || duracao.total <= 0) throw new ErroCampo('Informe uma duração válida' + sufixo + '.', horasId);
+  if (!data) throw new ErroCampo('Informe a data de conclusão' + de + '.', dataId);
   const erroData = validarDataConclusao(data);
-  if (erroData) {
-    throw new ErroCampo(erroData.prazo || !numero ? erroData.mensagem : 'Certificação ' + numero + ': ' + erroData.mensagem, dataId);
-  }
-  return { dataConclusao: data, duracaoMinutos: duracao.total };
+  if (erroData) throw new ErroCampo(erroData.prazo || !rotulo ? erroData.mensagem : rotulo + ': ' + erroData.mensagem, dataId);
+  return data;
+}
+
+function lerDuracaoCertificado(horasId, minutosId, de = '') {
+  const duracao = lerDuracao(horasId, minutosId);
+  if (duracao.minutos > 59 || duracao.total <= 0) throw new ErroCampo('Informe uma duração válida' + de + '.', horasId);
+  return duracao.total;
+}
+
+// Edição de uma certificação já registrada (um campo de cada).
+function validarDuracaoEData(dataId, horasId, minutosId) {
+  return { dataConclusao: lerDataConclusao(dataId), duracaoMinutos: lerDuracaoCertificado(horasId, minutosId) };
 }
 
 function lerArquivoObrigatorio(id, mensagemFalta, mensagemFormato) {
@@ -5937,7 +5973,7 @@ function conferirCertificacaoAtiva(tema, idTreinamento, campoId) {
   }
 }
 
-// Modo 1: uma certificação para vários colaboradores.
+// Modo 1: uma certificação para vários colaboradores, cada um com a sua data.
 function lerCertificacaoUnica() {
   const container = document.querySelector('#certModoUnico .autocomplete');
   const { campo, id } = partesAutocomplete(container);
@@ -5949,20 +5985,22 @@ function lerCertificacaoUnica() {
   conferirCertificacaoAtiva(tema, id.value, 'cert_tema');
   if (!lojaId) throw new ErroCampo('Selecione a loja dos colaboradores.', 'cert_loja');
   if (quantidade < 1) throw new ErroCampo('Informe a quantidade de colaboradores.', 'cert_qtd_pessoas');
-  const { dataConclusao, duracaoMinutos } = validarDuracaoEData('cert_data', 'cert_dur_h', 'cert_dur_m');
   const facilitador = $('cert_facilitador').value.trim();
   if (!facilitador) throw new ErroCampo('Informe o facilitador.', 'cert_facilitador');
+  const duracaoMinutos = lerDuracaoCertificado('cert_dur_h', 'cert_dur_m');
 
   const pessoas = [];
   for (let i = 0; i < quantidade; i++) {
+    const n = i + 1;
     const nomeCompleto = limparNome($('cert_nome_' + i).value);
-    if (!nomeCompletoValido(nomeCompleto)) throw new ErroCampo('Informe o nome completo do(a) colaborador(a) ' + (i + 1) + '.', 'cert_nome_' + i);
+    if (!nomeCompletoValido(nomeCompleto)) throw new ErroCampo('Informe o nome completo do(a) colaborador(a) ' + n + '.', 'cert_nome_' + i);
+    const dataConclusao = lerDataConclusao('cert_data_' + i, ' do(a) colaborador(a) ' + n, 'Colaborador(a) ' + n);
     const arquivo = lerArquivoObrigatorio('cert_arquivo_' + i,
-      'Anexe o certificado do(a) colaborador(a) ' + (i + 1) + '.',
-      'O arquivo do(a) colaborador(a) ' + (i + 1) + ' possui formato inválido.');
-    pessoas.push({ nomeCompleto, arquivo });
+      'Anexe o certificado do(a) colaborador(a) ' + n + '.',
+      'O arquivo do(a) colaborador(a) ' + n + ' possui formato inválido.');
+    pessoas.push({ nomeCompleto, dataConclusao, arquivo });
   }
-  return { idTreinamento: id.value, tema, facilitador, lojaId, dataConclusao, duracaoMinutos, pessoas };
+  return { idTreinamento: id.value, tema, facilitador, lojaId, duracaoMinutos, pessoas };
 }
 
 // Modo 2: um colaborador com certificações diferentes.
@@ -5980,7 +6018,8 @@ function lerCertificacaoMultipla() {
     const idTreinamento = $('cert_m_tema_id_' + i).value;
     if (!tema) throw new ErroCampo('Informe o nome da certificação ' + n + '.', 'cert_m_tema_' + i);
     conferirCertificacaoAtiva(tema, idTreinamento, 'cert_m_tema_' + i);
-    const { dataConclusao, duracaoMinutos } = validarDuracaoEData('cert_m_data_' + i, 'cert_m_dur_h_' + i, 'cert_m_dur_m_' + i, n);
+    const dataConclusao = lerDataConclusao('cert_m_data_' + i, ' da certificação ' + n, 'Certificação ' + n);
+    const duracaoMinutos = lerDuracaoCertificado('cert_m_dur_h_' + i, 'cert_m_dur_m_' + i, ' da certificação ' + n);
     const facilitador = $('cert_m_facilitador_' + i).value.trim();
     if (!facilitador) throw new ErroCampo('Informe o facilitador da certificação ' + n + '.', 'cert_m_facilitador_' + i);
     const arquivo = lerArquivoObrigatorio('cert_m_arquivo_' + i, 'Anexe o certificado ' + n + '.', 'O certificado ' + n + ' possui formato inválido.');
@@ -5997,14 +6036,19 @@ function lerCertificacaoMultipla() {
 }
 
 // ── REVISÃO E ENVIO ─────────────────────────────────────────
-async function pessoaParaEnvio(nomeCompleto, arquivo) {
-  return Object.assign({ nomeCompleto }, await arquivoParaEnvio(arquivo));
+// Cada pessoa vai com a sua data de conclusão (o servidor grava uma linha por pessoa).
+async function pessoaParaEnvio(nomeCompleto, dataConclusao, arquivo) {
+  return Object.assign({ nomeCompleto, dataConclusao }, await arquivoParaEnvio(arquivo));
 }
 
 function confirmarCertificacaoUnica(c) {
   const loja = lojaPorId(c.lojaId);
-  const pessoas = c.pessoas.map((p, i) =>
-    `<div class="review__item"><strong>Colaborador(a) ${i + 1}: ${esc(p.nomeCompleto)}</strong>${linkPreviaArquivo(p.arquivo)}</div>`).join('');
+  const pessoas = c.pessoas.map((p, i) => `
+    <div class="review__item">
+      <strong>Colaborador(a) ${i + 1}: ${esc(p.nomeCompleto)}</strong>
+      <span>Conclusão em ${esc(dataISOParaBR(p.dataConclusao))}</span><br>
+      ${linkPreviaArquivo(p.arquivo)}
+    </div>`).join('');
   return confirmar({
     titulo: 'Confira a certificação antes de enviar',
     texto: 'Se estiver tudo certo, confirme. Para corrigir algo, volte ao formulário.',
@@ -6012,7 +6056,6 @@ function confirmarCertificacaoUnica(c) {
       ['Certificação', esc(c.tema)],
       ['Facilitador', esc(c.facilitador)],
       ['Loja', esc(loja ? rotuloLoja(loja) : c.lojaId)],
-      ['Conclusão', esc(dataISOParaBR(c.dataConclusao))],
       ['Duração', esc(formatarDuracao(c.duracaoMinutos))],
       ['Colaboradores', esc(c.pessoas.length)]
     ], `<div class="review__list">${pessoas}</div>`),
@@ -6041,10 +6084,10 @@ function confirmarCertificacaoMultipla(c) {
 }
 
 async function enviarCertificacaoUnica(c) {
-  const pessoas = await Promise.all(c.pessoas.map(p => pessoaParaEnvio(p.nomeCompleto, p.arquivo)));
+  const pessoas = await Promise.all(c.pessoas.map(p => pessoaParaEnvio(p.nomeCompleto, p.dataConclusao, p.arquivo)));
   const resposta = await apiOk('cadastrarCertificacao', {
     idTreinamento: c.idTreinamento, tema: c.tema, facilitador: c.facilitador, lojaId: c.lojaId,
-    dataConclusao: c.dataConclusao, duracaoMinutos: c.duracaoMinutos, quantidadePessoas: pessoas.length, pessoas,
+    duracaoMinutos: c.duracaoMinutos, quantidadePessoas: pessoas.length, pessoas,
     online: $('turma_online').checked
   }, state.usuario.login, state.senha);
   return resposta.mensagem;
@@ -6057,7 +6100,7 @@ async function enviarCertificacaoMultipla(c) {
   for (let i = 0; i < c.certificados.length; i++) {
     const cert = c.certificados[i];
     try {
-      const pessoa = await pessoaParaEnvio(c.nomeColaborador, cert.arquivo);
+      const pessoa = await pessoaParaEnvio(c.nomeColaborador, cert.dataConclusao, cert.arquivo);
       const resposta = await apiOk('cadastrarCertificacao', {
         idTreinamento: cert.idTreinamento, tema: cert.tema, facilitador: cert.facilitador, lojaId: c.lojaId,
         dataConclusao: cert.dataConclusao, duracaoMinutos: cert.duracaoMinutos, quantidadePessoas: 1, pessoas: [pessoa],
