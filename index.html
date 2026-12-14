@@ -457,7 +457,11 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
 @media (min-width: 600px) {
   .grid-2 { grid-template-columns: 1fr 1fr; }
   .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  /* Nome do colaborador e data de conclusão (certificação para várias pessoas). */
+  .grid-2--nome-data { grid-template-columns: minmax(0, 1fr) 190px; }
 }
+/* Atalho em link logo abaixo de um campo ("Usar esta data para todos"). */
+.field__acao { display: block; margin-top: 6px; font-size: var(--text-xs); }
 .readonly-value { min-height: var(--control-h); display: flex; align-items: center; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--gray-bg); color: var(--muted); }
 
 .duration { display: flex; align-items: center; gap: var(--space-2); }
@@ -786,8 +790,10 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
 .hours-flag input { width: 16px; height: 16px; margin: 0; accent-color: var(--red); flex: none; cursor: pointer; }
 .hours-flag input:disabled { cursor: progress; }
 
-/* Seletor de mês acima dos filtros (mesmo .cal-month do Calendário previsão). */
-.hours-month { margin-bottom: var(--space-3); }
+/* Seletor de mês acima dos filtros (mesmo .cal-month do Calendário previsão)
+   e, à direita, o "Baixar Excel" (só abrangência GLOBAL). */
+.hours-month { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.hours-month__download { margin-left: auto; }
 .hours-month .cal-month { max-width: 100%; }
 .hours-month .cal-month select { min-width: 0; flex: 1 1 190px; }
 
@@ -2192,11 +2198,12 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
             <ul class="autocomplete__list" id="cert_tema_lista" data-role="lista" role="listbox" hidden></ul>
             <p class="hint" data-role="hint"></p>
           </div>
+          <!-- A data de conclusão fica no bloco de cada colaborador (app_certifications):
+               quem fez o mesmo curso pode ter concluído em dias diferentes. -->
           <div class="grid-2">
             <div class="field">
-              <label for="cert_data">Data de conclusão<span class="req" aria-hidden="true">*</span></label>
-              <input type="date" id="cert_data" data-prazo>
-              <p class="hint" data-role="prazo" hidden></p>
+              <label for="cert_facilitador">Facilitador<span class="req" aria-hidden="true">*</span></label>
+              <input type="text" id="cert_facilitador" placeholder="Instituição ou pessoa">
             </div>
             <div class="field">
               <span class="field__label" id="cert_dur_rotulo">Duração<span class="req" aria-hidden="true">*</span></span>
@@ -2207,10 +2214,6 @@ button.acomp-cel:hover { box-shadow: inset 0 0 0 1px var(--tone); }
             </div>
           </div>
           <div class="grid-2">
-            <div class="field">
-              <label for="cert_facilitador">Facilitador<span class="req" aria-hidden="true">*</span></label>
-              <input type="text" id="cert_facilitador" placeholder="Instituição ou pessoa">
-            </div>
             <div class="field">
               <label for="cert_qtd_pessoas">Colaboradores certificados<span class="req" aria-hidden="true">*</span></label>
               <input type="number" id="cert_qtd_pessoas" min="1" max="50" value="1">
@@ -5758,7 +5761,9 @@ acoes['excluir-turma'] = el => {
 // ============================================================
 // app_certifications — registro de certificados individuais.
 // Dois modos na mesma janela de "Nova turma":
-//  - 1 certificado por colaborador: uma certificação para várias pessoas;
+//  - 1 certificado por colaborador: uma certificação para várias pessoas,
+//    cada uma com a sua data de conclusão (o mesmo curso pode ter sido
+//    concluído em dias diferentes);
 //  - vários certificados: uma pessoa com certificações diferentes.
 // Cada certificado vira um registro próprio que soma horas à loja.
 // ============================================================
@@ -5805,8 +5810,6 @@ function prepararCertificacao(tema) {
   $('cert_qtd_pessoas').value = '1';
   $('cert_colaborador').value = '';
   $('cert_facilitador').value = '';
-  $('cert_data').value = '';
-  atualizarAvisoPrazo($('cert_data'));
   $('certPessoas').innerHTML = '';
   $('certCertificados').innerHTML = '';
   const container = document.querySelector('#certModoUnico .autocomplete');
@@ -5825,8 +5828,10 @@ function aplicarModoCertificacao() {
   $('cert_loja_hint').textContent = multiplo
     ? 'Todos os certificados deste cadastro serão vinculados a esta loja.'
     : 'Todos os colaboradores deste cadastro devem ser da mesma loja. Para outra loja, faça um novo cadastro.';
-  if (multiplo) sincronizarBlocos($('certCertificados'), quantidadeCampo('cert_qtd_por_pessoa'), blocoCertificado);
-  else sincronizarBlocos($('certPessoas'), quantidadeCampo('cert_qtd_pessoas'), blocoPessoa);
+  if (multiplo) return sincronizarBlocos($('certCertificados'), quantidadeCampo('cert_qtd_por_pessoa'), blocoCertificado);
+  const quantidade = quantidadeCampo('cert_qtd_pessoas');
+  sincronizarBlocos($('certPessoas'), quantidade, blocoPessoa);
+  $('certPessoas').querySelector('[data-action="cert-data-todos"]').hidden = quantidade < 2;
 }
 
 on('input', '#cert_qtd_por_pessoa', aplicarModoCertificacao);
@@ -5851,17 +5856,42 @@ function campoArquivoCertificado(id, rotuloId) {
     </div>`;
 }
 
+// Nome e data de conclusão lado a lado. O primeiro bloco traz o atalho
+// "Usar esta data para todos" (só aparece com dois ou mais colaboradores).
 function blocoPessoa(i) {
   return `
     <div class="subcard">
       <p class="subcard__title">Colaborador(a) ${i + 1}</p>
-      <div class="field">
-        <label for="cert_nome_${i}">Nome completo<span class="req" aria-hidden="true">*</span></label>
-        <input type="text" id="cert_nome_${i}" autocomplete="off">
+      <div class="grid-2 grid-2--nome-data">
+        <div class="field">
+          <label for="cert_nome_${i}">Nome completo<span class="req" aria-hidden="true">*</span></label>
+          <input type="text" id="cert_nome_${i}" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="cert_data_${i}">Data de conclusão<span class="req" aria-hidden="true">*</span></label>
+          <input type="date" id="cert_data_${i}" data-prazo>
+          <p class="hint" data-role="prazo" hidden></p>
+          ${i === 0 ? '<button type="button" class="link-btn field__acao" data-action="cert-data-todos" hidden>Usar esta data para todos</button>' : ''}
+        </div>
       </div>
       ${campoArquivoCertificado('cert_arquivo_' + i, 'cert_arquivo_rotulo_' + i)}
     </div>`;
 }
+
+// Copia a data do colaborador 1 para os demais (sobrescreve o que houver).
+acoes['cert-data-todos'] = () => {
+  const data = $('cert_data_0').value;
+  if (!data) {
+    toast('Preencha a data de conclusão do(a) colaborador(a) 1 primeiro.', 'error');
+    return $('cert_data_0').focus();
+  }
+  const campos = [...$('certPessoas').querySelectorAll('input[type="date"]')].slice(1);
+  campos.forEach(campo => {
+    campo.value = data;
+    atualizarAvisoPrazo(campo);
+  });
+  toast(`Data ${dataISOParaBR(data)} aplicada a ${plural(campos.length + 1, 'colaborador(a)', 'colaboradores')}.`);
+};
 
 function blocoCertificado(i) {
   return `
@@ -5900,18 +5930,26 @@ function blocoCertificado(i) {
 const nomeCompletoValido = nome => nome.split(/\s+/).filter(Boolean).length >= 2;
 const limparNome = valor => String(valor || '').trim().replace(/\s+/g, ' ');
 
-// numero: posição do certificado no modo múltiplo (vazio no modo único).
-function validarDuracaoEData(dataId, horasId, minutosId, numero) {
-  const sufixo = numero ? ' da certificação ' + numero : '';
+// de: complemento da mensagem quando há vários campos (" da certificação 2",
+// " do(a) colaborador(a) 3"); rotulo: prefixo do erro de data ("Certificação 2").
+// Vazios no campo único. O erro de prazo vale para todos e não leva prefixo.
+function lerDataConclusao(dataId, de = '', rotulo = '') {
   const data = $(dataId).value;
-  if (!data) throw new ErroCampo('Informe a data de conclusão' + sufixo + '.', dataId);
-  const duracao = lerDuracao(horasId, minutosId);
-  if (duracao.minutos > 59 || duracao.total <= 0) throw new ErroCampo('Informe uma duração válida' + sufixo + '.', horasId);
+  if (!data) throw new ErroCampo('Informe a data de conclusão' + de + '.', dataId);
   const erroData = validarDataConclusao(data);
-  if (erroData) {
-    throw new ErroCampo(erroData.prazo || !numero ? erroData.mensagem : 'Certificação ' + numero + ': ' + erroData.mensagem, dataId);
-  }
-  return { dataConclusao: data, duracaoMinutos: duracao.total };
+  if (erroData) throw new ErroCampo(erroData.prazo || !rotulo ? erroData.mensagem : rotulo + ': ' + erroData.mensagem, dataId);
+  return data;
+}
+
+function lerDuracaoCertificado(horasId, minutosId, de = '') {
+  const duracao = lerDuracao(horasId, minutosId);
+  if (duracao.minutos > 59 || duracao.total <= 0) throw new ErroCampo('Informe uma duração válida' + de + '.', horasId);
+  return duracao.total;
+}
+
+// Edição de uma certificação já registrada (um campo de cada).
+function validarDuracaoEData(dataId, horasId, minutosId) {
+  return { dataConclusao: lerDataConclusao(dataId), duracaoMinutos: lerDuracaoCertificado(horasId, minutosId) };
 }
 
 function lerArquivoObrigatorio(id, mensagemFalta, mensagemFormato) {
@@ -5933,7 +5971,7 @@ function conferirCertificacaoAtiva(tema, idTreinamento, campoId) {
   }
 }
 
-// Modo 1: uma certificação para vários colaboradores.
+// Modo 1: uma certificação para vários colaboradores, cada um com a sua data.
 function lerCertificacaoUnica() {
   const container = document.querySelector('#certModoUnico .autocomplete');
   const { campo, id } = partesAutocomplete(container);
@@ -5945,20 +5983,22 @@ function lerCertificacaoUnica() {
   conferirCertificacaoAtiva(tema, id.value, 'cert_tema');
   if (!lojaId) throw new ErroCampo('Selecione a loja dos colaboradores.', 'cert_loja');
   if (quantidade < 1) throw new ErroCampo('Informe a quantidade de colaboradores.', 'cert_qtd_pessoas');
-  const { dataConclusao, duracaoMinutos } = validarDuracaoEData('cert_data', 'cert_dur_h', 'cert_dur_m');
   const facilitador = $('cert_facilitador').value.trim();
   if (!facilitador) throw new ErroCampo('Informe o facilitador.', 'cert_facilitador');
+  const duracaoMinutos = lerDuracaoCertificado('cert_dur_h', 'cert_dur_m');
 
   const pessoas = [];
   for (let i = 0; i < quantidade; i++) {
+    const n = i + 1;
     const nomeCompleto = limparNome($('cert_nome_' + i).value);
-    if (!nomeCompletoValido(nomeCompleto)) throw new ErroCampo('Informe o nome completo do(a) colaborador(a) ' + (i + 1) + '.', 'cert_nome_' + i);
+    if (!nomeCompletoValido(nomeCompleto)) throw new ErroCampo('Informe o nome completo do(a) colaborador(a) ' + n + '.', 'cert_nome_' + i);
+    const dataConclusao = lerDataConclusao('cert_data_' + i, ' do(a) colaborador(a) ' + n, 'Colaborador(a) ' + n);
     const arquivo = lerArquivoObrigatorio('cert_arquivo_' + i,
-      'Anexe o certificado do(a) colaborador(a) ' + (i + 1) + '.',
-      'O arquivo do(a) colaborador(a) ' + (i + 1) + ' possui formato inválido.');
-    pessoas.push({ nomeCompleto, arquivo });
+      'Anexe o certificado do(a) colaborador(a) ' + n + '.',
+      'O arquivo do(a) colaborador(a) ' + n + ' possui formato inválido.');
+    pessoas.push({ nomeCompleto, dataConclusao, arquivo });
   }
-  return { idTreinamento: id.value, tema, facilitador, lojaId, dataConclusao, duracaoMinutos, pessoas };
+  return { idTreinamento: id.value, tema, facilitador, lojaId, duracaoMinutos, pessoas };
 }
 
 // Modo 2: um colaborador com certificações diferentes.
@@ -5976,7 +6016,8 @@ function lerCertificacaoMultipla() {
     const idTreinamento = $('cert_m_tema_id_' + i).value;
     if (!tema) throw new ErroCampo('Informe o nome da certificação ' + n + '.', 'cert_m_tema_' + i);
     conferirCertificacaoAtiva(tema, idTreinamento, 'cert_m_tema_' + i);
-    const { dataConclusao, duracaoMinutos } = validarDuracaoEData('cert_m_data_' + i, 'cert_m_dur_h_' + i, 'cert_m_dur_m_' + i, n);
+    const dataConclusao = lerDataConclusao('cert_m_data_' + i, ' da certificação ' + n, 'Certificação ' + n);
+    const duracaoMinutos = lerDuracaoCertificado('cert_m_dur_h_' + i, 'cert_m_dur_m_' + i, ' da certificação ' + n);
     const facilitador = $('cert_m_facilitador_' + i).value.trim();
     if (!facilitador) throw new ErroCampo('Informe o facilitador da certificação ' + n + '.', 'cert_m_facilitador_' + i);
     const arquivo = lerArquivoObrigatorio('cert_m_arquivo_' + i, 'Anexe o certificado ' + n + '.', 'O certificado ' + n + ' possui formato inválido.');
@@ -5993,14 +6034,19 @@ function lerCertificacaoMultipla() {
 }
 
 // ── REVISÃO E ENVIO ─────────────────────────────────────────
-async function pessoaParaEnvio(nomeCompleto, arquivo) {
-  return Object.assign({ nomeCompleto }, await arquivoParaEnvio(arquivo));
+// Cada pessoa vai com a sua data de conclusão (o servidor grava uma linha por pessoa).
+async function pessoaParaEnvio(nomeCompleto, dataConclusao, arquivo) {
+  return Object.assign({ nomeCompleto, dataConclusao }, await arquivoParaEnvio(arquivo));
 }
 
 function confirmarCertificacaoUnica(c) {
   const loja = lojaPorId(c.lojaId);
-  const pessoas = c.pessoas.map((p, i) =>
-    `<div class="review__item"><strong>Colaborador(a) ${i + 1}: ${esc(p.nomeCompleto)}</strong>${linkPreviaArquivo(p.arquivo)}</div>`).join('');
+  const pessoas = c.pessoas.map((p, i) => `
+    <div class="review__item">
+      <strong>Colaborador(a) ${i + 1}: ${esc(p.nomeCompleto)}</strong>
+      <span>Conclusão em ${esc(dataISOParaBR(p.dataConclusao))}</span><br>
+      ${linkPreviaArquivo(p.arquivo)}
+    </div>`).join('');
   return confirmar({
     titulo: 'Confira a certificação antes de enviar',
     texto: 'Se estiver tudo certo, confirme. Para corrigir algo, volte ao formulário.',
@@ -6008,7 +6054,6 @@ function confirmarCertificacaoUnica(c) {
       ['Certificação', esc(c.tema)],
       ['Facilitador', esc(c.facilitador)],
       ['Loja', esc(loja ? rotuloLoja(loja) : c.lojaId)],
-      ['Conclusão', esc(dataISOParaBR(c.dataConclusao))],
       ['Duração', esc(formatarDuracao(c.duracaoMinutos))],
       ['Colaboradores', esc(c.pessoas.length)]
     ], `<div class="review__list">${pessoas}</div>`),
@@ -6037,10 +6082,10 @@ function confirmarCertificacaoMultipla(c) {
 }
 
 async function enviarCertificacaoUnica(c) {
-  const pessoas = await Promise.all(c.pessoas.map(p => pessoaParaEnvio(p.nomeCompleto, p.arquivo)));
+  const pessoas = await Promise.all(c.pessoas.map(p => pessoaParaEnvio(p.nomeCompleto, p.dataConclusao, p.arquivo)));
   const resposta = await apiOk('cadastrarCertificacao', {
     idTreinamento: c.idTreinamento, tema: c.tema, facilitador: c.facilitador, lojaId: c.lojaId,
-    dataConclusao: c.dataConclusao, duracaoMinutos: c.duracaoMinutos, quantidadePessoas: pessoas.length, pessoas,
+    duracaoMinutos: c.duracaoMinutos, quantidadePessoas: pessoas.length, pessoas,
     online: $('turma_online').checked
   }, state.usuario.login, state.senha);
   return resposta.mensagem;
@@ -6053,7 +6098,7 @@ async function enviarCertificacaoMultipla(c) {
   for (let i = 0; i < c.certificados.length; i++) {
     const cert = c.certificados[i];
     try {
-      const pessoa = await pessoaParaEnvio(c.nomeColaborador, cert.arquivo);
+      const pessoa = await pessoaParaEnvio(c.nomeColaborador, cert.dataConclusao, cert.arquivo);
       const resposta = await apiOk('cadastrarCertificacao', {
         idTreinamento: cert.idTreinamento, tema: cert.tema, facilitador: cert.facilitador, lojaId: c.lojaId,
         dataConclusao: cert.dataConclusao, duracaoMinutos: cert.duracaoMinutos, quantidadePessoas: 1, pessoas: [pessoa],
@@ -7009,6 +7054,8 @@ acoes['remover-correcao'] = el => {
 // app_rules); o painel informa quantos ficaram de fora. Vencido o prazo de
 // correção, as horas dele somam na categoria GERAL (registroComHorasNaGeral),
 // que só a abrangência GLOBAL vê; o painel da unidade avisa a saída.
+// "Baixar Excel" (só abrangência GLOBAL) leva o que está em tela com os
+// filtros do momento (seção BAIXAR EXCEL).
 // ============================================================
 
 const META_ONLINE = 0.2; // 20% das horas online e 80% presenciais
@@ -7430,6 +7477,8 @@ function htmlMesHoras(lojasVisiveis, periodo) {
         </select>
         ${seta(proximo, 'Próximo mês', 'right')}
       </div>
+      ${podeBaixarExcelHoras() ? `<button type="button" class="btn btn--ghost hours-month__download" data-action="horas-baixar-excel"
+        title="Os dados do painel com os filtros atuais (período, recorte e tipos), em Excel">${icone('download')}Baixar Excel</button>` : ''}
     </div>`;
 }
 
@@ -7698,11 +7747,20 @@ const chaveFaixa = f => dataLocalISO(f.inicio);
 
 const COLUNAS_DIA = [
   { id: 'nome', valor: l => l.nome },
-  { id: 'presencial', titulo: 'Presencial', valor: l => l.acumulado.presencial },
-  { id: 'online', titulo: 'Online', valor: l => l.acumulado.online },
-  { id: 'total', titulo: 'Total', valor: l => l.acumulado.total },
+  { id: 'presencial', titulo: 'Presencial', valor: l => l.acumulado.presencial, formato: 'horas' },
+  { id: 'online', titulo: 'Online', valor: l => l.acumulado.online, formato: 'horas' },
+  { id: 'total', titulo: 'Total', valor: l => l.acumulado.total, formato: 'horas' },
   { id: 'registros', titulo: 'Registros', valor: l => l.acumulado.registros }
 ];
+
+// Unidades com horas numa data da linha do tempo (tela e Excel).
+function unidadesDaFaixa(f, dados) {
+  return Object.keys(f.porLoja).map(id => {
+    const loja = dados.lojas.get(id) || (id === LOJA_GERAL ? lojaGeral() : null);
+    const nome = id === LOJA_GERAL ? LOJA_GERAL : loja ? rotuloLoja(loja) : id;
+    return { nome, loja, acumulado: f.porLoja[id] };
+  });
+}
 
 function linhaDaFaixa(f, granularidade, dados) {
   const chave = chaveFaixa(f);
@@ -7714,11 +7772,7 @@ function linhaDaFaixa(f, granularidade, dados) {
 }
 
 function htmlUnidadesDaFaixa(f, granularidade, dados) {
-  const linhas = Object.keys(f.porLoja).map(id => {
-    const loja = dados.lojas.get(id) || (id === LOJA_GERAL ? lojaGeral() : null);
-    const nome = id === LOJA_GERAL ? LOJA_GERAL : loja ? rotuloLoja(loja) : id;
-    return { nome, loja, acumulado: f.porLoja[id] };
-  });
+  const linhas = unidadesDaFaixa(f, dados);
   const corpo = ordenarLinhas(linhas, 'dia', COLUNAS_DIA).map((l, i) => `<tr>
       <td class="rank">${i + 1}º</td>
       <th scope="row">${esc(l.nome)}</th>
@@ -7851,13 +7905,20 @@ const TRACO = '<span class="muted">—</span>';
 // Com "Edita meta de horas por colaborador", edita direto no indicador; sem ela, só lê.
 const textoHorasColaborador = (horas, agrupar) => formatarNumero(horas, agrupar, CASAS_HORAS_COLABORADOR);
 
+// De onde vem o valor das horas por colaborador (tela e Excel).
+function origemHorasPorColaborador(horasMes) {
+  if (!horasMes) return 'Não informado';
+  if (horasMes.proporcional) return 'Proporcional aos dias de cada mês';
+  return horasMes.herdado ? 'Herdado de ' + rotuloMes(horasMes.mesOrigem).toLowerCase() : 'Definido para este mês';
+}
+
 // Fora de um mês inteiro, só leitura: soma proporcional dos meses do período.
 function htmlHorasPorColaborador(horasMes, periodo) {
   if (!periodo.mes) return `
     <div class="kpi">
       <span class="kpi__label">Horas por colaborador no período</span>
       <strong class="kpi__value ${horasMes ? '' : 'is-empty'}">${horasMes ? textoHorasColaborador(horasMes.horas, true) + ' h' : '—'}</strong>
-      <span class="kpi__hint">${horasMes ? 'Proporcional aos dias de cada mês' : 'Não informado'}${pode('editaMetaHoras') ? ' · para editar, escolha um mês inteiro' : ''}</span>
+      <span class="kpi__hint">${origemHorasPorColaborador(horasMes)}${pode('editaMetaHoras') ? ' · para editar, escolha um mês inteiro' : ''}</span>
     </div>`;
   const exato = horasMes && !horasMes.herdado ? horasMes.horas : '';
   const valor = pode('editaMetaHoras')
@@ -7865,9 +7926,7 @@ function htmlHorasPorColaborador(horasMes, periodo) {
         value="${exato === '' ? '' : esc(textoHorasColaborador(exato, false))}" placeholder="${horasMes ? esc(textoHorasColaborador(horasMes.horas, false)) : '—'}"
         aria-label="Horas por colaborador em ${esc(rotuloMes(periodo.mes))}"><span class="kpi__unit">h</span>`
     : horasMes ? textoHorasColaborador(horasMes.horas, true) + ' h' : '—';
-  const dica = !horasMes ? 'Não informado'
-    : horasMes.herdado ? 'Herdado de ' + rotuloMes(horasMes.mesOrigem).toLowerCase()
-      : 'Definido para este mês';
+  const dica = origemHorasPorColaborador(horasMes);
   return `
     <div class="kpi">
       <span class="kpi__label">Horas por colaborador no mês</span>
@@ -7946,16 +8005,17 @@ function htmlResumo(dados) {
 // Cada linha: { nome (texto para ordenar), rotuloHtml, colaboradores,
 // colaboradoresHtml, acumulado, meta }. Os valores abaixo alimentam a
 // ordenação; vazio (null) fica sempre no fim, em qualquer direção.
+// formato: como o número vai para o Excel (FORMATOS_EXCEL_HORAS).
 const COLUNAS_HORAS = [
   { id: 'nome', valor: l => l.nome },
   { id: 'colaboradores', titulo: 'Colaboradores', valor: l => l.colaboradores },
-  { id: 'presencial', titulo: 'Presencial', valor: l => l.acumulado.presencial },
-  { id: 'online', titulo: 'Online', valor: l => l.acumulado.online },
-  { id: 'metaOnline', titulo: 'Meta online', valor: l => (l.meta === null ? null : l.meta * META_ONLINE) },
-  { id: 'pctOnline', titulo: '% online', valor: l => (l.acumulado.total ? l.acumulado.online / l.acumulado.total : null) },
-  { id: 'total', titulo: 'Total', valor: l => l.acumulado.total },
-  { id: 'meta', titulo: 'Meta', valor: l => l.meta },
-  { id: 'pctMeta', titulo: '% da meta', valor: l => (l.meta ? l.acumulado.total / l.meta : null) }
+  { id: 'presencial', titulo: 'Presencial', valor: l => l.acumulado.presencial, formato: 'horas' },
+  { id: 'online', titulo: 'Online', valor: l => l.acumulado.online, formato: 'horas' },
+  { id: 'metaOnline', titulo: 'Meta online', valor: l => (l.meta === null ? null : l.meta * META_ONLINE), formato: 'horas' },
+  { id: 'pctOnline', titulo: '% online', valor: l => (l.acumulado.total ? l.acumulado.online / l.acumulado.total : null), formato: 'pct' },
+  { id: 'total', titulo: 'Total', valor: l => l.acumulado.total, formato: 'horas' },
+  { id: 'meta', titulo: 'Meta', valor: l => l.meta, formato: 'horas' },
+  { id: 'pctMeta', titulo: '% da meta', valor: l => (l.meta ? l.acumulado.total / l.meta : null), formato: 'pct' }
 ];
 // Linhas de unidade (com "loja") seguem a ordem de sempre das unidades
 // (compararLojas: sem número de A a Z, depois HQ/QA pelo número; GERAL por
@@ -8076,6 +8136,7 @@ function linhaDeGrupo(nome, rotuloHtml, lojas, dados) {
   const resumo = resumoDasLojas(lojas, dados);
   return {
     nome,
+    lojas,
     rotuloHtml,
     colaboradores: resumo.colaboradores,
     colaboradoresHtml: resumo.colaboradores === null ? TRACO : formatarNumero(resumo.colaboradores),
@@ -8092,10 +8153,42 @@ function celulaColaboradores(loja) {
     value="${valor === null ? '' : esc(formatarNumero(valor, false))}" placeholder="—" aria-label="Colaboradores de ${esc(rotuloLoja(loja))}">`;
 }
 
+// Linhas de cada tabela, usadas na tela e no Excel (rotuloHtml e
+// colaboradoresHtml só servem à tela).
+const linhasPorRegional = (dados, { lojasEscopo, regionaisEscopo }) =>
+  regionaisEscopo.map(r => linhaDeGrupo(r, esc(r), lojasEscopo.filter(l => l.regional === r), dados));
+
+// Uma entrada por regional (pelo nome): as pessoas e as unidades delas no
+// recorte, sem repetir.
+function gruposPorResponsavel(dados, { lojasEscopo, responsaveisEscopo }) {
+  const idsEscopo = new Set(lojasEscopo.map(l => String(l.id)));
+  const porRegional = {};
+  responsaveisEscopo.forEach(a => {
+    const lojas = a.lojas.filter(l => idsEscopo.has(String(l.id)));
+    if (!lojas.length) return;
+    const rotulo = `${esc(a.nome)}<small class="hours-sub">${esc(nomesLojas(lojas))}</small>`;
+    const grupo = porRegional[a.regional] = porRegional[a.regional] || { linhas: [], lojas: new Map() };
+    grupo.linhas.push(linhaDeGrupo(a.nome, rotulo, lojas, dados));
+    lojas.forEach(l => grupo.lojas.set(String(l.id), l));
+  });
+  return Object.keys(porRegional).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map(regional => ({ regional, linhas: porRegional[regional].linhas, lojas: [...porRegional[regional].lojas.values()] }));
+}
+
+const linhasPorUnidade = (dados, { lojasEscopo }) => lojasEscopo.map(l => ({
+  nome: rotuloLoja(l),
+  loja: l,
+  rotuloHtml: esc(rotuloLoja(l)),
+  colaboradores: colaboradoresDaLoja(l.id),
+  colaboradoresHtml: celulaColaboradores(l),
+  acumulado: dados.porLoja[l.id],
+  meta: metaDaLoja(l.id, dados.horasMes)
+}));
+
 // Uma função por tabela, para redesenhar só a que mudou (redesenharCartaoHoras).
 const TABELAS_HORAS = {
-  regional(dados, { lojasEscopo, regionaisEscopo }) {
-    const linhas = regionaisEscopo.map(r => linhaDeGrupo(r, esc(r), lojasEscopo.filter(l => l.regional === r), dados));
+  regional(dados, escopo) {
+    const linhas = linhasPorRegional(dados, escopo);
     return htmlTabela({
       titulo: 'Horas por regional', tabela: 'regional', tituloNome: 'Regional',
       grupos: [{ linhas }],
@@ -8103,25 +8196,13 @@ const TABELAS_HORAS = {
     });
   },
 
-  responsavel(dados, { lojasEscopo, responsaveisEscopo }) {
-    if (!responsaveisEscopo.length) return '';
-    const idsEscopo = new Set(lojasEscopo.map(l => String(l.id)));
-    const porRegional = {};
-    responsaveisEscopo.forEach(a => {
-      const lojas = a.lojas.filter(l => idsEscopo.has(String(l.id)));
-      if (!lojas.length) return;
-      const rotulo = `${esc(a.nome)}<small class="hours-sub">${esc(nomesLojas(lojas))}</small>`;
-      const grupo = porRegional[a.regional] = porRegional[a.regional] || { linhas: [], lojas: new Map() };
-      grupo.linhas.push(linhaDeGrupo(a.nome, rotulo, lojas, dados));
-      lojas.forEach(l => grupo.lojas.set(String(l.id), l));
-    });
+  responsavel(dados, escopo) {
     // Cada regional: linha de totais (unidades sem repetir) e, aberta, as pessoas.
-    const grupos = Object.keys(porRegional).sort((a, b) => a.localeCompare(b, 'pt-BR')).map(r => {
-      const { linhas, lojas } = porRegional[r];
+    const grupos = gruposPorResponsavel(dados, escopo).map(({ regional: r, linhas, lojas }) => {
       const aberto = filtroHoras.gruposAbertos.has(r);
       const rotulo = botaoSeta('data-grupo-horas', r, aberto, 'Regional ' + esc(r), 'group-toggle') +
         `<small class="hours-sub">${esc(plural(linhas.length, 'pessoa', 'pessoas'))}</small>`;
-      return { chave: r, linhas, resumo: linhaDeGrupo('Regional ' + r, rotulo, [...lojas.values()], dados) };
+      return { chave: r, linhas, resumo: linhaDeGrupo('Regional ' + r, rotulo, lojas, dados) };
     });
     if (!grupos.length) return '';
     const totalResponsaveis = grupos.reduce((s, g) => s + g.linhas.length, 0);
@@ -8133,16 +8214,8 @@ const TABELAS_HORAS = {
     });
   },
 
-  unidade(dados, { lojasEscopo }) {
-    const linhas = lojasEscopo.map(l => ({
-      nome: rotuloLoja(l),
-      loja: l,
-      rotuloHtml: esc(rotuloLoja(l)),
-      colaboradores: colaboradoresDaLoja(l.id),
-      colaboradoresHtml: celulaColaboradores(l),
-      acumulado: dados.porLoja[l.id],
-      meta: metaDaLoja(l.id, dados.horasMes)
-    }));
+  unidade(dados, escopo) {
+    const linhas = linhasPorUnidade(dados, escopo);
     return htmlTabela({
       titulo: 'Horas por unidade', tabela: 'unidade', tituloNome: 'Unidade',
       grupos: [{ linhas }],
@@ -8284,6 +8357,16 @@ function campoEmEdicao() {
   };
 }
 
+// Registros do recorte que ficaram fora da soma da unidade (tela e Excel).
+function avisosForaDaSoma(dados) {
+  return [
+    dados.comCorrecao ? plural(dados.comCorrecao, 'registro com correção solicitada fica', 'registros com correção solicitada ficam') +
+      ' fora da soma até a correção.' + (podeVerCorrecoes() ? ' Veja na aba Correções.' : '') : '',
+    dados.vencidos ? plural(dados.vencidos, 'registro com correção vencida sem atendimento teve', 'registros com correção vencida sem atendimento tiveram') +
+      ' as horas somadas na categoria GERAL, não na unidade.' : ''
+  ].filter(Boolean);
+}
+
 function renderHoras() {
   const container = $('horasConteudo');
   periodoHorasAtual = null;
@@ -8307,8 +8390,7 @@ function renderHoras() {
 
   const corpo = `
     <p class="list-count">${esc(descricaoEscopo(escopo, periodo))}</p>
-    ${dados.comCorrecao ? `<p class="hint hours-correcao">${icone('warning', 'icon--sm')}${esc(plural(dados.comCorrecao, 'registro com correção solicitada fica', 'registros com correção solicitada ficam'))} fora da soma até a correção.${podeVerCorrecoes() ? ' Veja na aba Correções.' : ''}</p>` : ''}
-    ${dados.vencidos ? `<p class="hint hours-correcao">${icone('warning', 'icon--sm')}${esc(plural(dados.vencidos, 'registro com correção vencida sem atendimento teve', 'registros com correção vencida sem atendimento tiveram'))} as horas somadas na categoria GERAL, não na unidade.</p>` : ''}
+    ${avisosForaDaSoma(dados).map(texto => `<p class="hint hours-correcao">${icone('warning', 'icon--sm')}${esc(texto)}</p>`).join('')}
     ${htmlResumo(dados)}
     <div class="hours-grid">
       ${htmlRosquinha(dados.geral, periodo)}
@@ -8355,6 +8437,162 @@ on('focusout', '.inline-input', () => {
     horasPendentes = false;
     renderHoras();
   }, 0);
+});
+
+// ── BAIXAR EXCEL ────────────────────────────────────────────
+// Só para a abrangência GLOBAL; as demais acompanham pela plataforma. O
+// arquivo leva o que o painel mostra no momento do clique (último desenho:
+// período, recorte, tipos, ordem das tabelas e visão da linha do tempo), com
+// as mesmas contas da tela. Abas: resumo (filtros, indicadores e avisos), por
+// regional, por responsável (quando a tabela aparece), por unidade, linha do
+// tempo e unidades por data. Números vão como números, para somar no Excel.
+// Biblioteca: carregarSheetJS (app_calendar_import).
+const podeBaixarExcelHoras = () => isGlobal();
+
+const FORMATOS_EXCEL_HORAS = { horas: '#,##0.00', pct: '0.00%', horasColaborador: '#,##0.000' };
+
+// Célula numérica com o formato do Excel; vazio (null) fica em branco.
+const numeroExcel = (valor, formato) => (valor === null || valor === undefined ? null : { v: valor, z: FORMATOS_EXCEL_HORAS[formato] });
+
+// Colunas de uma tabela da tela (sem a do nome): títulos e valores.
+const titulosExcel = colunas => colunas.filter(c => c.id !== 'nome').map(c => c.titulo);
+const valoresExcel = (linha, colunas) => colunas.filter(c => c.id !== 'nome').map(c => numeroExcel(c.valor(linha), c.formato));
+
+// O Excel não aceita \ / ? * [ ] : no nome da aba, nem mais de 31 caracteres.
+const nomeAbaExcel = texto => texto.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+
+function linhasResumoExcelHoras({ dados, escopo, periodo }) {
+  const { geral, meta, horasMes, colaboradores } = dados;
+  const palavra = palavraPeriodo(periodo);
+  const fracao = (valor, total) => (total ? valor / total : null);
+  const metaPresencial = meta === null ? null : meta * (1 - META_ONLINE);
+  const metaOnline = meta === null ? null : meta * META_ONLINE;
+  const tipos = TIPOS_TURMA.filter(t => !filtroHoras.tiposOcultos.has(t));
+  const visao = VISOES_LINHA_DO_TEMPO[filtroHoras.visaoLinha] || VISOES_LINHA_DO_TEMPO.realizadas;
+  const lojaUnica = filtroHoras.loja && escopo.lojasEscopo.length === 1 ? escopo.lojasEscopo[0] : null;
+  const semHtml = html => Object.assign(document.createElement('div'), { innerHTML: html }).textContent;
+  return [
+    ['Painel de horas'],
+    ['Gerado em', formatarDataHora(new Date())],
+    ['Gerado por', state.usuario.nomeCompleto || state.usuario.login],
+    [],
+    ['Filtros'],
+    ['Período', rotuloPeriodo(periodo)],
+    ['De', dataBR(periodo.inicio)],
+    ['Até', dataBR(periodo.fim)],
+    ['Regional', filtroHoras.regional || 'Todas as regionais'],
+    ...(escopo.responsaveis.length ? [[rotuloAgrupamento(), escopo.responsavel ? escopo.responsavel.nome : 'Todos']] : []),
+    ['Unidade', lojaUnica ? rotuloLoja(lojaUnica) : 'Todas as unidades'],
+    ['Unidades no recorte', escopo.lojasEscopo.length],
+    ['Tipos de registro', tipos.length === TIPOS_TURMA.length ? 'Todos' : tipos.join(', ') || 'Nenhum'],
+    ['Linha do tempo', `${visao.rotulo} por ${GRANULARIDADES[dados.granularidade].nome} (${visao.ajuda})`],
+    [],
+    ['Indicadores'],
+    [`Horas por colaborador no ${palavra}`, numeroExcel(horasMes ? horasMes.horas : null, 'horasColaborador'), origemHorasPorColaborador(horasMes)],
+    ['Colaboradores', colaboradores],
+    [`Meta do ${palavra}`, numeroExcel(meta, 'horas')],
+    ['Meta presencial (80%)', numeroExcel(metaPresencial, 'horas')],
+    ['Meta online (20%)', numeroExcel(metaOnline, 'horas')],
+    ['Horas realizadas', numeroExcel(geral.total, 'horas')],
+    ['Horas presenciais', numeroExcel(geral.presencial, 'horas')],
+    ['Horas online', numeroExcel(geral.online, 'horas')],
+    ['Registros', geral.registros],
+    ['Progresso', numeroExcel(fracao(geral.total, meta), 'pct')],
+    ['Progresso presencial', numeroExcel(fracao(geral.presencial, metaPresencial), 'pct')],
+    ['Progresso online', numeroExcel(fracao(geral.online, metaOnline), 'pct')],
+    ['% online', numeroExcel(fracao(geral.online, geral.total), 'pct')],
+    [],
+    ['Avisos'],
+    ...avisosHoras(periodo).map(a => [semHtml(a.html)]),
+    ...avisosForaDaSoma(dados).map(texto => [texto])
+  ];
+}
+
+// [{ nome, linhas, larguras, comFiltro }]. Tabelas na ordem escolhida na
+// tela, com a posição no ranking; a primeira linha de cada aba é o cabeçalho.
+function abasExcelHoras(desenho) {
+  const { dados, escopo } = desenho;
+  const titulos = titulosExcel(COLUNAS_HORAS);
+  const larguras = titulos.map(t => Math.max(t.length + 4, 13));
+  const ranking = (linhas, tabela, extras = () => []) =>
+    ordenarLinhas(linhas, tabela).map((l, i) => [i + 1, l.nome, ...extras(l), ...valoresExcel(l, COLUNAS_HORAS)]);
+  const abas = [
+    { nome: 'resumo', linhas: linhasResumoExcelHoras(desenho), larguras: [34, 44, 36], comFiltro: false },
+    { nome: 'por regional', linhas: [['#', 'Regional', ...titulos]].concat(ranking(linhasPorRegional(dados, escopo), 'regional')), larguras: [5, 24, ...larguras] }
+  ];
+
+  // Cada regional: a linha de totais e as pessoas, com o ranking dentro dela.
+  const grupos = gruposPorResponsavel(dados, escopo);
+  if (grupos.length) {
+    const agrupamento = rotuloAgrupamento();
+    const linhas = [['Linha', 'Regional', '#', agrupamento, 'Unidades', ...titulos]];
+    grupos.forEach(g => {
+      const total = linhaDeGrupo('Regional ' + g.regional, '', g.lojas, dados);
+      linhas.push(['Total da regional', g.regional, null, total.nome, plural(g.lojas.length, 'unidade', 'unidades'), ...valoresExcel(total, COLUNAS_HORAS)]);
+      ordenarLinhas(g.linhas, 'responsavel').forEach((l, i) =>
+        linhas.push(['Pessoa', g.regional, i + 1, l.nome, nomesLojas(l.lojas), ...valoresExcel(l, COLUNAS_HORAS)]));
+    });
+    abas.push({ nome: nomeAbaExcel('por ' + agrupamento.toLowerCase()), linhas, larguras: [18, 22, 5, 34, 44, ...larguras] });
+  }
+
+  abas.push({
+    nome: 'por unidade',
+    linhas: [['#', 'Unidade', 'Regional', ...titulos]].concat(ranking(linhasPorUnidade(dados, escopo), 'unidade', l => [l.loja.regional || ''])),
+    larguras: [5, 34, 22, ...larguras]
+  });
+
+  // Linha do tempo na visão em tela (somadas ou cadastradas): todas as
+  // faixas do período e, em outra aba, as unidades de cada faixa com horas.
+  const { granularidade } = dados;
+  const g = GRANULARIDADES[granularidade];
+  const faixas = filtroHoras.visaoLinha === 'cadastradas' ? dados.faixasCadastro : dados.faixas;
+  const titulosDia = titulosExcel(COLUNAS_DIA);
+  // Semana e mês ganham as datas de início e fim (por dia, repetiriam a data).
+  const comDatas = granularidade !== 'dia';
+  abas.push({
+    nome: 'linha do tempo',
+    linhas: [[g.rotulo, ...(comDatas ? ['Início', 'Fim'] : []), ...titulosDia]].concat(faixas.map(f =>
+      [rotuloFaixa(f, granularidade), ...(comDatas ? [dataBR(f.inicio), dataBR(f.fim)] : []), ...valoresExcel({ acumulado: f }, COLUNAS_DIA)])),
+    larguras: [30, ...(comDatas ? [12, 12] : []), 13, 13, 13, 11]
+  });
+  abas.push({
+    nome: 'unidades por ' + g.nome,
+    linhas: [[g.rotulo, 'Unidade', 'Regional', ...titulosDia]].concat(...faixas.filter(f => f.total).map(f =>
+      ordenarLinhas(unidadesDaFaixa(f, dados), 'dia', COLUNAS_DIA).map(l =>
+        [rotuloFaixa(f, granularidade), l.nome, (l.loja && l.loja.regional) || '', ...valoresExcel(l, COLUNAS_DIA)]))),
+    larguras: [30, 34, 22, 13, 13, 13, 11]
+  });
+  return abas;
+}
+
+// Matriz de valores simples ou { v, z } (número com formato) vira a aba.
+function folhaExcelHoras(XLSX, { linhas, larguras, comFiltro = true }) {
+  const folha = XLSX.utils.aoa_to_sheet(linhas.map(linha => linha.map(c => (c && typeof c === 'object' ? c.v : c))));
+  linhas.forEach((linha, r) => linha.forEach((c, col) => {
+    if (c && typeof c === 'object' && c.z && typeof c.v === 'number') folha[XLSX.utils.encode_cell({ r, c: col })].z = c.z;
+  }));
+  folha['!cols'] = larguras.map(wch => ({ wch }));
+  if (comFiltro && linhas.length > 1) folha['!autofilter'] = { ref: folha['!ref'] };
+  return folha;
+}
+
+const nomeArquivoExcelHoras = periodo =>
+  `painel_horas_${periodo.mes || dataLocalISO(periodo.inicio) + '_a_' + dataLocalISO(periodo.fim)}.xlsx`;
+
+// As abas são montadas antes de carregar a biblioteca: mexer nos filtros
+// enquanto ela carrega não muda o arquivo.
+acoes['horas-baixar-excel'] = botao => comBotaoCarregando(botao, 'Preparando...', async () => {
+  try {
+    if (!podeBaixarExcelHoras() || !ultimoDesenhoHoras) return;
+    const abas = abasExcelHoras(ultimoDesenhoHoras);
+    const nomeArquivo = nomeArquivoExcelHoras(ultimoDesenhoHoras.periodo);
+    const XLSX = await carregarSheetJS();
+    const livro = XLSX.utils.book_new();
+    abas.forEach(aba => XLSX.utils.book_append_sheet(livro, folhaExcelHoras(XLSX, aba), aba.nome));
+    XLSX.writeFile(livro, nomeArquivo);
+  } catch (erro) {
+    toast(erro.message, 'error');
+  }
 });
 
 // ── EDIÇÃO DIRETA (conforme o perfil) ───────────────────────
@@ -11227,7 +11465,9 @@ window.addEventListener('beforeunload', evento => {
 // soma a coluna daquele setor (os funcionários visíveis): treinamento é
 // aplicado por setor, não para a loja toda de uma vez. Um status do menu vale para todas as
 // selecionadas. INSS e Suspenso são individuais: só ficam disponíveis com
-// células de um funcionário só.
+// células de um funcionário só. Férias não vale para o setor inteiro de uma
+// vez: com todos os funcionários de um setor (de dois ou mais) na seleção,
+// fica travada. Indisponível vale (abertura de loja e afins).
 // N/A: a normativa não se aplica ao setor (ou à loja toda), definido em "Não
 // aplicáveis". A célula N/A fica travada na grade: só muda na base.
 //
@@ -11238,11 +11478,14 @@ window.addEventListener('beforeunload', evento => {
 // ============================================================
 
 // A mesma lista existe no servidor (ACOMPANHAMENTO.STATUS em Config.gs).
+// A ordem é a da tela (menu, legenda, resumos e listas da planilha).
+// emLote: false = só um funcionário por vez. setorInteiro: false = não vale
+// para todos os funcionários de um setor ao mesmo tempo.
 const STATUS_ACOMP = [
   { valor: 'REALIZADO', rotulo: 'Realizado', curto: 'Realizado', classe: 'st-realizado', emLote: true },
   { valor: 'PENDENTE', rotulo: 'Pendente', curto: 'Pendente', classe: 'st-pendente', emLote: true },
-  { valor: 'FÉRIAS', rotulo: 'Férias', curto: 'Férias', classe: 'st-ferias', emLote: true },
   { valor: 'INDISPONÍVEL', rotulo: 'Indisponível', curto: 'Indisp.', classe: 'st-indisponivel', emLote: true },
+  { valor: 'FÉRIAS', rotulo: 'Férias', curto: 'Férias', classe: 'st-ferias', emLote: true, setorInteiro: false },
   { valor: 'INSS', rotulo: 'INSS', curto: 'INSS', classe: 'st-inss', emLote: false },
   { valor: 'SUSPENSO', rotulo: 'Suspenso', curto: 'Suspenso', classe: 'st-suspenso', emLote: false }
 ];
@@ -11614,16 +11857,44 @@ function menuAcompEl() {
   return menu;
 }
 
+// Nome do primeiro setor (de dois ou mais funcionários) com todos na
+// seleção, ou ''. Conta todos os ativos do setor no mês, não só os que a
+// busca deixou à mostra: selecionar os 3 achados de um setor de 10 vale.
+function setorInteiroNaSelecaoAcomp(idsFuncionarios) {
+  const fim = fimDoMesAcomp(acomp.dados.mes);
+  const porSetor = new Map();
+  acomp.dados.funcionarios.filter(f => ativoAtualAcomp(f) && (!f.admissao || f.admissao <= fim)).forEach(f => {
+    const chave = acomp.setorPorId.has(f.idSetor) ? f.idSetor : '';
+    if (!porSetor.has(chave)) porSetor.set(chave, []);
+    porSetor.get(chave).push(f.id);
+  });
+  for (const [idSetor, ids] of porSetor) {
+    if (ids.length > 1 && ids.every(id => idsFuncionarios.has(id))) return (acomp.setorPorId.get(idSetor) || { nome: 'SEM SETOR' }).nome;
+  }
+  return '';
+}
+
+// Por que o status não vale para a seleção ('' = vale).
+function bloqueioStatusAcomp(status, idsFuncionarios) {
+  if (!status.emLote && idsFuncionarios.size > 1) return status.rotulo + ' é individual: selecione células de um funcionário só.';
+  if (status.setorInteiro === false) {
+    const setor = setorInteiroNaSelecaoAcomp(idsFuncionarios);
+    if (setor) return status.rotulo + ' não vale para todo o setor ' + setor + ' de uma vez: deixe ao menos um funcionário fora da seleção.';
+  }
+  return '';
+}
+
 function htmlMenuAcomp() {
   const chaves = [...acomp.selecao];
-  const funcionarios = new Set(chaves.map(k => k.split('|')[0])).size;
+  const idsFuncionarios = new Set(chaves.map(k => k.split('|')[0]));
+  const funcionarios = idsFuncionarios.size;
   // Status que todas as selecionadas já têm (fica com ✓).
   const atuais = new Set(chaves.map(k => statusAtualAcomp(...k.split('|'))));
   const atual = atuais.size === 1 ? [...atuais][0] : '';
   const itens = STATUS_ACOMP.map(s => {
-    const travado = !s.emLote && funcionarios > 1;
+    const travado = bloqueioStatusAcomp(s, idsFuncionarios);
     return `<button type="button" role="menuitem" class="acomp-menu__item ${s.classe}${s.valor === atual ? ' is-atual' : ''}" data-action="acomp-marcar" data-status="${esc(s.valor)}"${travado
-      ? ` disabled title="${esc(s.rotulo)} é individual: selecione células de um funcionário só."` : ''}><span class="acomp-menu__cor" aria-hidden="true"></span>${esc(s.rotulo)}</button>`;
+      ? ` disabled title="${esc(travado)}"` : ''}><span class="acomp-menu__cor" aria-hidden="true"></span>${esc(s.rotulo)}</button>`;
   }).join('');
   return `<div class="acomp-menu__topo"><strong>${esc(plural(chaves.length, 'célula', 'células'))}</strong> · ${esc(plural(funcionarios, 'funcionário', 'funcionários'))}</div>
     <div class="acomp-menu__lista" role="menu" aria-label="Marcar as selecionadas como">${itens}</div>
@@ -11942,11 +12213,8 @@ on('change', '.acomp-caixa', el => {
 acoes['acomp-marcar'] = el => {
   const status = STATUS_ACOMP.find(s => s.valor === el.dataset.status);
   if (!status || !acomp.selecao.size) return;
-  const funcionarios = new Set([...acomp.selecao].map(k => k.split('|')[0]));
-  if (!status.emLote && funcionarios.size > 1) {
-    toast(status.rotulo + ' é individual: selecione células de um funcionário só.', 'error');
-    return;
-  }
+  const bloqueio = bloqueioStatusAcomp(status, new Set([...acomp.selecao].map(k => k.split('|')[0])));
+  if (bloqueio) return toast(bloqueio, 'error');
   acomp.selecao.forEach(chave => definirStatusPendenteAcomp(chave, status.valor));
   fecharMenuAcomp({ focar: true });
 };
@@ -12314,7 +12582,7 @@ const COLUNAS_FIXAS_ACOMP = [
   { nome: 'situacao', chaves: ['situacao'], obrigatoria: 'Não',
     orientacao: 'ATIVO ou DESATIVADO. Em branco: funcionário novo entra ativo e o já cadastrado fica como está. Códigos numéricos da folha (1, 9...) são ignorados.' }
 ];
-const VALORES_NORMATIVA_ACOMP = 'REALIZADO, PENDENTE, FÉRIAS, INDISPONÍVEL, INSS ou SUSPENSO';
+const VALORES_NORMATIVA_ACOMP = 'REALIZADO, PENDENTE, INDISPONÍVEL, FÉRIAS, INSS ou SUSPENSO';
 
 // Revisão em andamento: o que foi lido do arquivo e a análise do servidor.
 const impAcomp = { mes: '', lojaId: '', nomeArquivo: '', aba: '', planilha: null, ignoradasNoArquivo: [], analise: null };
