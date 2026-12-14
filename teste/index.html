@@ -787,8 +787,10 @@ input:disabled, select:disabled, input[readonly] { background: var(--gray-bg); c
 .hours-flag input { width: 16px; height: 16px; margin: 0; accent-color: var(--red); flex: none; cursor: pointer; }
 .hours-flag input:disabled { cursor: progress; }
 
-/* Seletor de mês acima dos filtros (mesmo .cal-month do Calendário previsão). */
-.hours-month { margin-bottom: var(--space-3); }
+/* Seletor de mês acima dos filtros (mesmo .cal-month do Calendário previsão)
+   e, à direita, o "Baixar Excel" (só abrangência GLOBAL). */
+.hours-month { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.hours-month__download { margin-left: auto; }
 .hours-month .cal-month { max-width: 100%; }
 .hours-month .cal-month select { min-width: 0; flex: 1 1 190px; }
 
@@ -7011,6 +7013,8 @@ acoes['remover-correcao'] = el => {
 // app_rules); o painel informa quantos ficaram de fora. Vencido o prazo de
 // correção, as horas dele somam na categoria GERAL (registroComHorasNaGeral),
 // que só a abrangência GLOBAL vê; o painel da unidade avisa a saída.
+// "Baixar Excel" (só abrangência GLOBAL) leva o que está em tela com os
+// filtros do momento (seção BAIXAR EXCEL).
 // ============================================================
 
 const META_ONLINE = 0.2; // 20% das horas online e 80% presenciais
@@ -7432,6 +7436,8 @@ function htmlMesHoras(lojasVisiveis, periodo) {
         </select>
         ${seta(proximo, 'Próximo mês', 'right')}
       </div>
+      ${podeBaixarExcelHoras() ? `<button type="button" class="btn btn--ghost hours-month__download" data-action="horas-baixar-excel"
+        title="Os dados do painel com os filtros atuais (período, recorte e tipos), em Excel">${icone('download')}Baixar Excel</button>` : ''}
     </div>`;
 }
 
@@ -7700,11 +7706,20 @@ const chaveFaixa = f => dataLocalISO(f.inicio);
 
 const COLUNAS_DIA = [
   { id: 'nome', valor: l => l.nome },
-  { id: 'presencial', titulo: 'Presencial', valor: l => l.acumulado.presencial },
-  { id: 'online', titulo: 'Online', valor: l => l.acumulado.online },
-  { id: 'total', titulo: 'Total', valor: l => l.acumulado.total },
+  { id: 'presencial', titulo: 'Presencial', valor: l => l.acumulado.presencial, formato: 'horas' },
+  { id: 'online', titulo: 'Online', valor: l => l.acumulado.online, formato: 'horas' },
+  { id: 'total', titulo: 'Total', valor: l => l.acumulado.total, formato: 'horas' },
   { id: 'registros', titulo: 'Registros', valor: l => l.acumulado.registros }
 ];
+
+// Unidades com horas numa data da linha do tempo (tela e Excel).
+function unidadesDaFaixa(f, dados) {
+  return Object.keys(f.porLoja).map(id => {
+    const loja = dados.lojas.get(id) || (id === LOJA_GERAL ? lojaGeral() : null);
+    const nome = id === LOJA_GERAL ? LOJA_GERAL : loja ? rotuloLoja(loja) : id;
+    return { nome, loja, acumulado: f.porLoja[id] };
+  });
+}
 
 function linhaDaFaixa(f, granularidade, dados) {
   const chave = chaveFaixa(f);
@@ -7716,11 +7731,7 @@ function linhaDaFaixa(f, granularidade, dados) {
 }
 
 function htmlUnidadesDaFaixa(f, granularidade, dados) {
-  const linhas = Object.keys(f.porLoja).map(id => {
-    const loja = dados.lojas.get(id) || (id === LOJA_GERAL ? lojaGeral() : null);
-    const nome = id === LOJA_GERAL ? LOJA_GERAL : loja ? rotuloLoja(loja) : id;
-    return { nome, loja, acumulado: f.porLoja[id] };
-  });
+  const linhas = unidadesDaFaixa(f, dados);
   const corpo = ordenarLinhas(linhas, 'dia', COLUNAS_DIA).map((l, i) => `<tr>
       <td class="rank">${i + 1}º</td>
       <th scope="row">${esc(l.nome)}</th>
@@ -7853,13 +7864,20 @@ const TRACO = '<span class="muted">—</span>';
 // Com "Edita meta de horas por colaborador", edita direto no indicador; sem ela, só lê.
 const textoHorasColaborador = (horas, agrupar) => formatarNumero(horas, agrupar, CASAS_HORAS_COLABORADOR);
 
+// De onde vem o valor das horas por colaborador (tela e Excel).
+function origemHorasPorColaborador(horasMes) {
+  if (!horasMes) return 'Não informado';
+  if (horasMes.proporcional) return 'Proporcional aos dias de cada mês';
+  return horasMes.herdado ? 'Herdado de ' + rotuloMes(horasMes.mesOrigem).toLowerCase() : 'Definido para este mês';
+}
+
 // Fora de um mês inteiro, só leitura: soma proporcional dos meses do período.
 function htmlHorasPorColaborador(horasMes, periodo) {
   if (!periodo.mes) return `
     <div class="kpi">
       <span class="kpi__label">Horas por colaborador no período</span>
       <strong class="kpi__value ${horasMes ? '' : 'is-empty'}">${horasMes ? textoHorasColaborador(horasMes.horas, true) + ' h' : '—'}</strong>
-      <span class="kpi__hint">${horasMes ? 'Proporcional aos dias de cada mês' : 'Não informado'}${pode('editaMetaHoras') ? ' · para editar, escolha um mês inteiro' : ''}</span>
+      <span class="kpi__hint">${origemHorasPorColaborador(horasMes)}${pode('editaMetaHoras') ? ' · para editar, escolha um mês inteiro' : ''}</span>
     </div>`;
   const exato = horasMes && !horasMes.herdado ? horasMes.horas : '';
   const valor = pode('editaMetaHoras')
@@ -7867,9 +7885,7 @@ function htmlHorasPorColaborador(horasMes, periodo) {
         value="${exato === '' ? '' : esc(textoHorasColaborador(exato, false))}" placeholder="${horasMes ? esc(textoHorasColaborador(horasMes.horas, false)) : '—'}"
         aria-label="Horas por colaborador em ${esc(rotuloMes(periodo.mes))}"><span class="kpi__unit">h</span>`
     : horasMes ? textoHorasColaborador(horasMes.horas, true) + ' h' : '—';
-  const dica = !horasMes ? 'Não informado'
-    : horasMes.herdado ? 'Herdado de ' + rotuloMes(horasMes.mesOrigem).toLowerCase()
-      : 'Definido para este mês';
+  const dica = origemHorasPorColaborador(horasMes);
   return `
     <div class="kpi">
       <span class="kpi__label">Horas por colaborador no mês</span>
@@ -7948,16 +7964,17 @@ function htmlResumo(dados) {
 // Cada linha: { nome (texto para ordenar), rotuloHtml, colaboradores,
 // colaboradoresHtml, acumulado, meta }. Os valores abaixo alimentam a
 // ordenação; vazio (null) fica sempre no fim, em qualquer direção.
+// formato: como o número vai para o Excel (FORMATOS_EXCEL_HORAS).
 const COLUNAS_HORAS = [
   { id: 'nome', valor: l => l.nome },
   { id: 'colaboradores', titulo: 'Colaboradores', valor: l => l.colaboradores },
-  { id: 'presencial', titulo: 'Presencial', valor: l => l.acumulado.presencial },
-  { id: 'online', titulo: 'Online', valor: l => l.acumulado.online },
-  { id: 'metaOnline', titulo: 'Meta online', valor: l => (l.meta === null ? null : l.meta * META_ONLINE) },
-  { id: 'pctOnline', titulo: '% online', valor: l => (l.acumulado.total ? l.acumulado.online / l.acumulado.total : null) },
-  { id: 'total', titulo: 'Total', valor: l => l.acumulado.total },
-  { id: 'meta', titulo: 'Meta', valor: l => l.meta },
-  { id: 'pctMeta', titulo: '% da meta', valor: l => (l.meta ? l.acumulado.total / l.meta : null) }
+  { id: 'presencial', titulo: 'Presencial', valor: l => l.acumulado.presencial, formato: 'horas' },
+  { id: 'online', titulo: 'Online', valor: l => l.acumulado.online, formato: 'horas' },
+  { id: 'metaOnline', titulo: 'Meta online', valor: l => (l.meta === null ? null : l.meta * META_ONLINE), formato: 'horas' },
+  { id: 'pctOnline', titulo: '% online', valor: l => (l.acumulado.total ? l.acumulado.online / l.acumulado.total : null), formato: 'pct' },
+  { id: 'total', titulo: 'Total', valor: l => l.acumulado.total, formato: 'horas' },
+  { id: 'meta', titulo: 'Meta', valor: l => l.meta, formato: 'horas' },
+  { id: 'pctMeta', titulo: '% da meta', valor: l => (l.meta ? l.acumulado.total / l.meta : null), formato: 'pct' }
 ];
 // Linhas de unidade (com "loja") seguem a ordem de sempre das unidades
 // (compararLojas: sem número de A a Z, depois HQ/QA pelo número; GERAL por
@@ -8078,6 +8095,7 @@ function linhaDeGrupo(nome, rotuloHtml, lojas, dados) {
   const resumo = resumoDasLojas(lojas, dados);
   return {
     nome,
+    lojas,
     rotuloHtml,
     colaboradores: resumo.colaboradores,
     colaboradoresHtml: resumo.colaboradores === null ? TRACO : formatarNumero(resumo.colaboradores),
@@ -8094,10 +8112,42 @@ function celulaColaboradores(loja) {
     value="${valor === null ? '' : esc(formatarNumero(valor, false))}" placeholder="—" aria-label="Colaboradores de ${esc(rotuloLoja(loja))}">`;
 }
 
+// Linhas de cada tabela, usadas na tela e no Excel (rotuloHtml e
+// colaboradoresHtml só servem à tela).
+const linhasPorRegional = (dados, { lojasEscopo, regionaisEscopo }) =>
+  regionaisEscopo.map(r => linhaDeGrupo(r, esc(r), lojasEscopo.filter(l => l.regional === r), dados));
+
+// Uma entrada por regional (pelo nome): as pessoas e as unidades delas no
+// recorte, sem repetir.
+function gruposPorResponsavel(dados, { lojasEscopo, responsaveisEscopo }) {
+  const idsEscopo = new Set(lojasEscopo.map(l => String(l.id)));
+  const porRegional = {};
+  responsaveisEscopo.forEach(a => {
+    const lojas = a.lojas.filter(l => idsEscopo.has(String(l.id)));
+    if (!lojas.length) return;
+    const rotulo = `${esc(a.nome)}<small class="hours-sub">${esc(nomesLojas(lojas))}</small>`;
+    const grupo = porRegional[a.regional] = porRegional[a.regional] || { linhas: [], lojas: new Map() };
+    grupo.linhas.push(linhaDeGrupo(a.nome, rotulo, lojas, dados));
+    lojas.forEach(l => grupo.lojas.set(String(l.id), l));
+  });
+  return Object.keys(porRegional).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map(regional => ({ regional, linhas: porRegional[regional].linhas, lojas: [...porRegional[regional].lojas.values()] }));
+}
+
+const linhasPorUnidade = (dados, { lojasEscopo }) => lojasEscopo.map(l => ({
+  nome: rotuloLoja(l),
+  loja: l,
+  rotuloHtml: esc(rotuloLoja(l)),
+  colaboradores: colaboradoresDaLoja(l.id),
+  colaboradoresHtml: celulaColaboradores(l),
+  acumulado: dados.porLoja[l.id],
+  meta: metaDaLoja(l.id, dados.horasMes)
+}));
+
 // Uma função por tabela, para redesenhar só a que mudou (redesenharCartaoHoras).
 const TABELAS_HORAS = {
-  regional(dados, { lojasEscopo, regionaisEscopo }) {
-    const linhas = regionaisEscopo.map(r => linhaDeGrupo(r, esc(r), lojasEscopo.filter(l => l.regional === r), dados));
+  regional(dados, escopo) {
+    const linhas = linhasPorRegional(dados, escopo);
     return htmlTabela({
       titulo: 'Horas por regional', tabela: 'regional', tituloNome: 'Regional',
       grupos: [{ linhas }],
@@ -8105,25 +8155,13 @@ const TABELAS_HORAS = {
     });
   },
 
-  responsavel(dados, { lojasEscopo, responsaveisEscopo }) {
-    if (!responsaveisEscopo.length) return '';
-    const idsEscopo = new Set(lojasEscopo.map(l => String(l.id)));
-    const porRegional = {};
-    responsaveisEscopo.forEach(a => {
-      const lojas = a.lojas.filter(l => idsEscopo.has(String(l.id)));
-      if (!lojas.length) return;
-      const rotulo = `${esc(a.nome)}<small class="hours-sub">${esc(nomesLojas(lojas))}</small>`;
-      const grupo = porRegional[a.regional] = porRegional[a.regional] || { linhas: [], lojas: new Map() };
-      grupo.linhas.push(linhaDeGrupo(a.nome, rotulo, lojas, dados));
-      lojas.forEach(l => grupo.lojas.set(String(l.id), l));
-    });
+  responsavel(dados, escopo) {
     // Cada regional: linha de totais (unidades sem repetir) e, aberta, as pessoas.
-    const grupos = Object.keys(porRegional).sort((a, b) => a.localeCompare(b, 'pt-BR')).map(r => {
-      const { linhas, lojas } = porRegional[r];
+    const grupos = gruposPorResponsavel(dados, escopo).map(({ regional: r, linhas, lojas }) => {
       const aberto = filtroHoras.gruposAbertos.has(r);
       const rotulo = botaoSeta('data-grupo-horas', r, aberto, 'Regional ' + esc(r), 'group-toggle') +
         `<small class="hours-sub">${esc(plural(linhas.length, 'pessoa', 'pessoas'))}</small>`;
-      return { chave: r, linhas, resumo: linhaDeGrupo('Regional ' + r, rotulo, [...lojas.values()], dados) };
+      return { chave: r, linhas, resumo: linhaDeGrupo('Regional ' + r, rotulo, lojas, dados) };
     });
     if (!grupos.length) return '';
     const totalResponsaveis = grupos.reduce((s, g) => s + g.linhas.length, 0);
@@ -8135,16 +8173,8 @@ const TABELAS_HORAS = {
     });
   },
 
-  unidade(dados, { lojasEscopo }) {
-    const linhas = lojasEscopo.map(l => ({
-      nome: rotuloLoja(l),
-      loja: l,
-      rotuloHtml: esc(rotuloLoja(l)),
-      colaboradores: colaboradoresDaLoja(l.id),
-      colaboradoresHtml: celulaColaboradores(l),
-      acumulado: dados.porLoja[l.id],
-      meta: metaDaLoja(l.id, dados.horasMes)
-    }));
+  unidade(dados, escopo) {
+    const linhas = linhasPorUnidade(dados, escopo);
     return htmlTabela({
       titulo: 'Horas por unidade', tabela: 'unidade', tituloNome: 'Unidade',
       grupos: [{ linhas }],
@@ -8286,6 +8316,16 @@ function campoEmEdicao() {
   };
 }
 
+// Registros do recorte que ficaram fora da soma da unidade (tela e Excel).
+function avisosForaDaSoma(dados) {
+  return [
+    dados.comCorrecao ? plural(dados.comCorrecao, 'registro com correção solicitada fica', 'registros com correção solicitada ficam') +
+      ' fora da soma até a correção.' + (podeVerCorrecoes() ? ' Veja na aba Correções.' : '') : '',
+    dados.vencidos ? plural(dados.vencidos, 'registro com correção vencida sem atendimento teve', 'registros com correção vencida sem atendimento tiveram') +
+      ' as horas somadas na categoria GERAL, não na unidade.' : ''
+  ].filter(Boolean);
+}
+
 function renderHoras() {
   const container = $('horasConteudo');
   periodoHorasAtual = null;
@@ -8309,8 +8349,7 @@ function renderHoras() {
 
   const corpo = `
     <p class="list-count">${esc(descricaoEscopo(escopo, periodo))}</p>
-    ${dados.comCorrecao ? `<p class="hint hours-correcao">${icone('warning', 'icon--sm')}${esc(plural(dados.comCorrecao, 'registro com correção solicitada fica', 'registros com correção solicitada ficam'))} fora da soma até a correção.${podeVerCorrecoes() ? ' Veja na aba Correções.' : ''}</p>` : ''}
-    ${dados.vencidos ? `<p class="hint hours-correcao">${icone('warning', 'icon--sm')}${esc(plural(dados.vencidos, 'registro com correção vencida sem atendimento teve', 'registros com correção vencida sem atendimento tiveram'))} as horas somadas na categoria GERAL, não na unidade.</p>` : ''}
+    ${avisosForaDaSoma(dados).map(texto => `<p class="hint hours-correcao">${icone('warning', 'icon--sm')}${esc(texto)}</p>`).join('')}
     ${htmlResumo(dados)}
     <div class="hours-grid">
       ${htmlRosquinha(dados.geral, periodo)}
@@ -8357,6 +8396,162 @@ on('focusout', '.inline-input', () => {
     horasPendentes = false;
     renderHoras();
   }, 0);
+});
+
+// ── BAIXAR EXCEL ────────────────────────────────────────────
+// Só para a abrangência GLOBAL; as demais acompanham pela plataforma. O
+// arquivo leva o que o painel mostra no momento do clique (último desenho:
+// período, recorte, tipos, ordem das tabelas e visão da linha do tempo), com
+// as mesmas contas da tela. Abas: resumo (filtros, indicadores e avisos), por
+// regional, por responsável (quando a tabela aparece), por unidade, linha do
+// tempo e unidades por data. Números vão como números, para somar no Excel.
+// Biblioteca: carregarSheetJS (app_calendar_import).
+const podeBaixarExcelHoras = () => isGlobal();
+
+const FORMATOS_EXCEL_HORAS = { horas: '#,##0.00', pct: '0.00%', horasColaborador: '#,##0.000' };
+
+// Célula numérica com o formato do Excel; vazio (null) fica em branco.
+const numeroExcel = (valor, formato) => (valor === null || valor === undefined ? null : { v: valor, z: FORMATOS_EXCEL_HORAS[formato] });
+
+// Colunas de uma tabela da tela (sem a do nome): títulos e valores.
+const titulosExcel = colunas => colunas.filter(c => c.id !== 'nome').map(c => c.titulo);
+const valoresExcel = (linha, colunas) => colunas.filter(c => c.id !== 'nome').map(c => numeroExcel(c.valor(linha), c.formato));
+
+// O Excel não aceita \ / ? * [ ] : no nome da aba, nem mais de 31 caracteres.
+const nomeAbaExcel = texto => texto.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+
+function linhasResumoExcelHoras({ dados, escopo, periodo }) {
+  const { geral, meta, horasMes, colaboradores } = dados;
+  const palavra = palavraPeriodo(periodo);
+  const fracao = (valor, total) => (total ? valor / total : null);
+  const metaPresencial = meta === null ? null : meta * (1 - META_ONLINE);
+  const metaOnline = meta === null ? null : meta * META_ONLINE;
+  const tipos = TIPOS_TURMA.filter(t => !filtroHoras.tiposOcultos.has(t));
+  const visao = VISOES_LINHA_DO_TEMPO[filtroHoras.visaoLinha] || VISOES_LINHA_DO_TEMPO.realizadas;
+  const lojaUnica = filtroHoras.loja && escopo.lojasEscopo.length === 1 ? escopo.lojasEscopo[0] : null;
+  const semHtml = html => Object.assign(document.createElement('div'), { innerHTML: html }).textContent;
+  return [
+    ['Painel de horas'],
+    ['Gerado em', formatarDataHora(new Date())],
+    ['Gerado por', state.usuario.nomeCompleto || state.usuario.login],
+    [],
+    ['Filtros'],
+    ['Período', rotuloPeriodo(periodo)],
+    ['De', dataBR(periodo.inicio)],
+    ['Até', dataBR(periodo.fim)],
+    ['Regional', filtroHoras.regional || 'Todas as regionais'],
+    ...(escopo.responsaveis.length ? [[rotuloAgrupamento(), escopo.responsavel ? escopo.responsavel.nome : 'Todos']] : []),
+    ['Unidade', lojaUnica ? rotuloLoja(lojaUnica) : 'Todas as unidades'],
+    ['Unidades no recorte', escopo.lojasEscopo.length],
+    ['Tipos de registro', tipos.length === TIPOS_TURMA.length ? 'Todos' : tipos.join(', ') || 'Nenhum'],
+    ['Linha do tempo', `${visao.rotulo} por ${GRANULARIDADES[dados.granularidade].nome} (${visao.ajuda})`],
+    [],
+    ['Indicadores'],
+    [`Horas por colaborador no ${palavra}`, numeroExcel(horasMes ? horasMes.horas : null, 'horasColaborador'), origemHorasPorColaborador(horasMes)],
+    ['Colaboradores', colaboradores],
+    [`Meta do ${palavra}`, numeroExcel(meta, 'horas')],
+    ['Meta presencial (80%)', numeroExcel(metaPresencial, 'horas')],
+    ['Meta online (20%)', numeroExcel(metaOnline, 'horas')],
+    ['Horas realizadas', numeroExcel(geral.total, 'horas')],
+    ['Horas presenciais', numeroExcel(geral.presencial, 'horas')],
+    ['Horas online', numeroExcel(geral.online, 'horas')],
+    ['Registros', geral.registros],
+    ['Progresso', numeroExcel(fracao(geral.total, meta), 'pct')],
+    ['Progresso presencial', numeroExcel(fracao(geral.presencial, metaPresencial), 'pct')],
+    ['Progresso online', numeroExcel(fracao(geral.online, metaOnline), 'pct')],
+    ['% online', numeroExcel(fracao(geral.online, geral.total), 'pct')],
+    [],
+    ['Avisos'],
+    ...avisosHoras(periodo).map(a => [semHtml(a.html)]),
+    ...avisosForaDaSoma(dados).map(texto => [texto])
+  ];
+}
+
+// [{ nome, linhas, larguras, comFiltro }]. Tabelas na ordem escolhida na
+// tela, com a posição no ranking; a primeira linha de cada aba é o cabeçalho.
+function abasExcelHoras(desenho) {
+  const { dados, escopo } = desenho;
+  const titulos = titulosExcel(COLUNAS_HORAS);
+  const larguras = titulos.map(t => Math.max(t.length + 4, 13));
+  const ranking = (linhas, tabela, extras = () => []) =>
+    ordenarLinhas(linhas, tabela).map((l, i) => [i + 1, l.nome, ...extras(l), ...valoresExcel(l, COLUNAS_HORAS)]);
+  const abas = [
+    { nome: 'resumo', linhas: linhasResumoExcelHoras(desenho), larguras: [34, 44, 36], comFiltro: false },
+    { nome: 'por regional', linhas: [['#', 'Regional', ...titulos]].concat(ranking(linhasPorRegional(dados, escopo), 'regional')), larguras: [5, 24, ...larguras] }
+  ];
+
+  // Cada regional: a linha de totais e as pessoas, com o ranking dentro dela.
+  const grupos = gruposPorResponsavel(dados, escopo);
+  if (grupos.length) {
+    const agrupamento = rotuloAgrupamento();
+    const linhas = [['Linha', 'Regional', '#', agrupamento, 'Unidades', ...titulos]];
+    grupos.forEach(g => {
+      const total = linhaDeGrupo('Regional ' + g.regional, '', g.lojas, dados);
+      linhas.push(['Total da regional', g.regional, null, total.nome, plural(g.lojas.length, 'unidade', 'unidades'), ...valoresExcel(total, COLUNAS_HORAS)]);
+      ordenarLinhas(g.linhas, 'responsavel').forEach((l, i) =>
+        linhas.push(['Pessoa', g.regional, i + 1, l.nome, nomesLojas(l.lojas), ...valoresExcel(l, COLUNAS_HORAS)]));
+    });
+    abas.push({ nome: nomeAbaExcel('por ' + agrupamento.toLowerCase()), linhas, larguras: [18, 22, 5, 34, 44, ...larguras] });
+  }
+
+  abas.push({
+    nome: 'por unidade',
+    linhas: [['#', 'Unidade', 'Regional', ...titulos]].concat(ranking(linhasPorUnidade(dados, escopo), 'unidade', l => [l.loja.regional || ''])),
+    larguras: [5, 34, 22, ...larguras]
+  });
+
+  // Linha do tempo na visão em tela (somadas ou cadastradas): todas as
+  // faixas do período e, em outra aba, as unidades de cada faixa com horas.
+  const { granularidade } = dados;
+  const g = GRANULARIDADES[granularidade];
+  const faixas = filtroHoras.visaoLinha === 'cadastradas' ? dados.faixasCadastro : dados.faixas;
+  const titulosDia = titulosExcel(COLUNAS_DIA);
+  // Semana e mês ganham as datas de início e fim (por dia, repetiriam a data).
+  const comDatas = granularidade !== 'dia';
+  abas.push({
+    nome: 'linha do tempo',
+    linhas: [[g.rotulo, ...(comDatas ? ['Início', 'Fim'] : []), ...titulosDia]].concat(faixas.map(f =>
+      [rotuloFaixa(f, granularidade), ...(comDatas ? [dataBR(f.inicio), dataBR(f.fim)] : []), ...valoresExcel({ acumulado: f }, COLUNAS_DIA)])),
+    larguras: [30, ...(comDatas ? [12, 12] : []), 13, 13, 13, 11]
+  });
+  abas.push({
+    nome: 'unidades por ' + g.nome,
+    linhas: [[g.rotulo, 'Unidade', 'Regional', ...titulosDia]].concat(...faixas.filter(f => f.total).map(f =>
+      ordenarLinhas(unidadesDaFaixa(f, dados), 'dia', COLUNAS_DIA).map(l =>
+        [rotuloFaixa(f, granularidade), l.nome, (l.loja && l.loja.regional) || '', ...valoresExcel(l, COLUNAS_DIA)]))),
+    larguras: [30, 34, 22, 13, 13, 13, 11]
+  });
+  return abas;
+}
+
+// Matriz de valores simples ou { v, z } (número com formato) vira a aba.
+function folhaExcelHoras(XLSX, { linhas, larguras, comFiltro = true }) {
+  const folha = XLSX.utils.aoa_to_sheet(linhas.map(linha => linha.map(c => (c && typeof c === 'object' ? c.v : c))));
+  linhas.forEach((linha, r) => linha.forEach((c, col) => {
+    if (c && typeof c === 'object' && c.z && typeof c.v === 'number') folha[XLSX.utils.encode_cell({ r, c: col })].z = c.z;
+  }));
+  folha['!cols'] = larguras.map(wch => ({ wch }));
+  if (comFiltro && linhas.length > 1) folha['!autofilter'] = { ref: folha['!ref'] };
+  return folha;
+}
+
+const nomeArquivoExcelHoras = periodo =>
+  `painel_horas_${periodo.mes || dataLocalISO(periodo.inicio) + '_a_' + dataLocalISO(periodo.fim)}.xlsx`;
+
+// As abas são montadas antes de carregar a biblioteca: mexer nos filtros
+// enquanto ela carrega não muda o arquivo.
+acoes['horas-baixar-excel'] = botao => comBotaoCarregando(botao, 'Preparando...', async () => {
+  try {
+    if (!podeBaixarExcelHoras() || !ultimoDesenhoHoras) return;
+    const abas = abasExcelHoras(ultimoDesenhoHoras);
+    const nomeArquivo = nomeArquivoExcelHoras(ultimoDesenhoHoras.periodo);
+    const XLSX = await carregarSheetJS();
+    const livro = XLSX.utils.book_new();
+    abas.forEach(aba => XLSX.utils.book_append_sheet(livro, folhaExcelHoras(XLSX, aba), aba.nome));
+    XLSX.writeFile(livro, nomeArquivo);
+  } catch (erro) {
+    toast(erro.message, 'error');
+  }
 });
 
 // ── EDIÇÃO DIRETA (conforme o perfil) ───────────────────────
