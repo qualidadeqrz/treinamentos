@@ -11467,7 +11467,9 @@ window.addEventListener('beforeunload', evento => {
 // soma a coluna daquele setor (os funcionários visíveis): treinamento é
 // aplicado por setor, não para a loja toda de uma vez. Um status do menu vale para todas as
 // selecionadas. INSS e Suspenso são individuais: só ficam disponíveis com
-// células de um funcionário só.
+// células de um funcionário só. Férias não vale para o setor inteiro de uma
+// vez: com todos os funcionários de um setor (de dois ou mais) na seleção,
+// fica travada. Indisponível vale (abertura de loja e afins).
 // N/A: a normativa não se aplica ao setor (ou à loja toda), definido em "Não
 // aplicáveis". A célula N/A fica travada na grade: só muda na base.
 //
@@ -11478,11 +11480,14 @@ window.addEventListener('beforeunload', evento => {
 // ============================================================
 
 // A mesma lista existe no servidor (ACOMPANHAMENTO.STATUS em Config.gs).
+// A ordem é a da tela (menu, legenda, resumos e listas da planilha).
+// emLote: false = só um funcionário por vez. setorInteiro: false = não vale
+// para todos os funcionários de um setor ao mesmo tempo.
 const STATUS_ACOMP = [
   { valor: 'REALIZADO', rotulo: 'Realizado', curto: 'Realizado', classe: 'st-realizado', emLote: true },
   { valor: 'PENDENTE', rotulo: 'Pendente', curto: 'Pendente', classe: 'st-pendente', emLote: true },
-  { valor: 'FÉRIAS', rotulo: 'Férias', curto: 'Férias', classe: 'st-ferias', emLote: true },
   { valor: 'INDISPONÍVEL', rotulo: 'Indisponível', curto: 'Indisp.', classe: 'st-indisponivel', emLote: true },
+  { valor: 'FÉRIAS', rotulo: 'Férias', curto: 'Férias', classe: 'st-ferias', emLote: true, setorInteiro: false },
   { valor: 'INSS', rotulo: 'INSS', curto: 'INSS', classe: 'st-inss', emLote: false },
   { valor: 'SUSPENSO', rotulo: 'Suspenso', curto: 'Suspenso', classe: 'st-suspenso', emLote: false }
 ];
@@ -11854,16 +11859,44 @@ function menuAcompEl() {
   return menu;
 }
 
+// Nome do primeiro setor (de dois ou mais funcionários) com todos na
+// seleção, ou ''. Conta todos os ativos do setor no mês, não só os que a
+// busca deixou à mostra: selecionar os 3 achados de um setor de 10 vale.
+function setorInteiroNaSelecaoAcomp(idsFuncionarios) {
+  const fim = fimDoMesAcomp(acomp.dados.mes);
+  const porSetor = new Map();
+  acomp.dados.funcionarios.filter(f => ativoAtualAcomp(f) && (!f.admissao || f.admissao <= fim)).forEach(f => {
+    const chave = acomp.setorPorId.has(f.idSetor) ? f.idSetor : '';
+    if (!porSetor.has(chave)) porSetor.set(chave, []);
+    porSetor.get(chave).push(f.id);
+  });
+  for (const [idSetor, ids] of porSetor) {
+    if (ids.length > 1 && ids.every(id => idsFuncionarios.has(id))) return (acomp.setorPorId.get(idSetor) || { nome: 'SEM SETOR' }).nome;
+  }
+  return '';
+}
+
+// Por que o status não vale para a seleção ('' = vale).
+function bloqueioStatusAcomp(status, idsFuncionarios) {
+  if (!status.emLote && idsFuncionarios.size > 1) return status.rotulo + ' é individual: selecione células de um funcionário só.';
+  if (status.setorInteiro === false) {
+    const setor = setorInteiroNaSelecaoAcomp(idsFuncionarios);
+    if (setor) return status.rotulo + ' não vale para todo o setor ' + setor + ' de uma vez: deixe ao menos um funcionário fora da seleção.';
+  }
+  return '';
+}
+
 function htmlMenuAcomp() {
   const chaves = [...acomp.selecao];
-  const funcionarios = new Set(chaves.map(k => k.split('|')[0])).size;
+  const idsFuncionarios = new Set(chaves.map(k => k.split('|')[0]));
+  const funcionarios = idsFuncionarios.size;
   // Status que todas as selecionadas já têm (fica com ✓).
   const atuais = new Set(chaves.map(k => statusAtualAcomp(...k.split('|'))));
   const atual = atuais.size === 1 ? [...atuais][0] : '';
   const itens = STATUS_ACOMP.map(s => {
-    const travado = !s.emLote && funcionarios > 1;
+    const travado = bloqueioStatusAcomp(s, idsFuncionarios);
     return `<button type="button" role="menuitem" class="acomp-menu__item ${s.classe}${s.valor === atual ? ' is-atual' : ''}" data-action="acomp-marcar" data-status="${esc(s.valor)}"${travado
-      ? ` disabled title="${esc(s.rotulo)} é individual: selecione células de um funcionário só."` : ''}><span class="acomp-menu__cor" aria-hidden="true"></span>${esc(s.rotulo)}</button>`;
+      ? ` disabled title="${esc(travado)}"` : ''}><span class="acomp-menu__cor" aria-hidden="true"></span>${esc(s.rotulo)}</button>`;
   }).join('');
   return `<div class="acomp-menu__topo"><strong>${esc(plural(chaves.length, 'célula', 'células'))}</strong> · ${esc(plural(funcionarios, 'funcionário', 'funcionários'))}</div>
     <div class="acomp-menu__lista" role="menu" aria-label="Marcar as selecionadas como">${itens}</div>
@@ -12182,11 +12215,8 @@ on('change', '.acomp-caixa', el => {
 acoes['acomp-marcar'] = el => {
   const status = STATUS_ACOMP.find(s => s.valor === el.dataset.status);
   if (!status || !acomp.selecao.size) return;
-  const funcionarios = new Set([...acomp.selecao].map(k => k.split('|')[0]));
-  if (!status.emLote && funcionarios.size > 1) {
-    toast(status.rotulo + ' é individual: selecione células de um funcionário só.', 'error');
-    return;
-  }
+  const bloqueio = bloqueioStatusAcomp(status, new Set([...acomp.selecao].map(k => k.split('|')[0])));
+  if (bloqueio) return toast(bloqueio, 'error');
   acomp.selecao.forEach(chave => definirStatusPendenteAcomp(chave, status.valor));
   fecharMenuAcomp({ focar: true });
 };
@@ -12554,7 +12584,7 @@ const COLUNAS_FIXAS_ACOMP = [
   { nome: 'situacao', chaves: ['situacao'], obrigatoria: 'Não',
     orientacao: 'ATIVO ou DESATIVADO. Em branco: funcionário novo entra ativo e o já cadastrado fica como está. Códigos numéricos da folha (1, 9...) são ignorados.' }
 ];
-const VALORES_NORMATIVA_ACOMP = 'REALIZADO, PENDENTE, FÉRIAS, INDISPONÍVEL, INSS ou SUSPENSO';
+const VALORES_NORMATIVA_ACOMP = 'REALIZADO, PENDENTE, INDISPONÍVEL, FÉRIAS, INSS ou SUSPENSO';
 
 // Revisão em andamento: o que foi lido do arquivo e a análise do servidor.
 const impAcomp = { mes: '', lojaId: '', nomeArquivo: '', aba: '', planilha: null, ignoradasNoArquivo: [], analise: null };
