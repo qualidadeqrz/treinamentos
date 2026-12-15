@@ -3641,6 +3641,9 @@ const nivelAbrangencia = perfil => NIVEL_ABRANGENCIA[perfil && perfil.abrangenci
 const pode = permissao => !!(state.usuario && state.usuario.perfil && state.usuario.perfil[permissao] === true);
 const isGlobal = () => abrangenciaDe(state.usuario) === ABRANGENCIA.GLOBAL;
 const podeAbrirNovaTurma = () => pode('cadastraTurma') || pode('registraCertificacao');
+// Tela "Meus registros": só para quem cadastra turma, certificação ou tema. Quem
+// perdeu essas permissões encontra o que registrou pela busca da tela Turmas.
+const podeVerMeusRegistros = () => podeAbrirNovaTurma() || pode('cadastraTema');
 // Campos que o autor edita sem "Edita turma (todas...)". Certificação não
 // tem divisão por unidade: os colaboradores de um certificado são da mesma loja.
 const PERMISSOES_EDICAO_AUTOR = ['editaTurmaOnline', 'editaTurmaParticipantes', 'editaTurmaDivisao'];
@@ -5099,8 +5102,11 @@ registrarLista('turmas', {
       return registro && (inicio === null || registro >= inicio) && (fim === null || registro <= fim);
     });
   },
+  // Nos próprios registros, o login e o nome da pessoa sempre encontram: os antigos
+  // guardam só o nome, e a própria conta não vem na lista de usuários do servidor.
   camposBusca: t => [t.tema, t.temaBase, t.facilitador, t.nomeLoja, t.regional, t.idAplicacao, t.idTreinamento, t.nomeColaborador,
-    t.criadoPor, criadorDoRegistro(t).nome].concat(...(t.divisao || []).map(p => [p.nomeLoja, p.regional])),
+    t.criadoPor, criadorDoRegistro(t).nome].concat(registroPertenceAoUsuario(t) ? [state.usuario.login, state.usuario.nomeCompleto] : [],
+    ...(t.divisao || []).map(p => [p.nomeLoja, p.regional])),
   ordenar: ordenarTurmas,
   vazio: termo => termo
     ? { titulo: 'Nenhum registro encontrado', texto: 'Tente outro termo ou limpe os filtros.' }
@@ -12998,6 +13004,7 @@ function atualizarBotaoNovaTurma() {
 // Abas e botões que dependem do perfil. Roda na entrada e, nas recargas,
 // quando o perfil muda na planilha durante a sessão.
 function aplicarPermissoesNaTela() {
+  $('aba-meus').hidden = !podeVerMeusRegistros();
   $('aba-horas').hidden = !pode('vePainelHoras');
   $('aba-calendario').hidden = !podeVerCalendario();
   $('aba-normativas').hidden = !podeVerNormativas();
@@ -13012,7 +13019,7 @@ function aplicarPermissoesNaTela() {
   atualizarFiltrosExtrasTurmas();
   if ((state.abaAtiva === 'horas' && !pode('vePainelHoras')) || (state.abaAtiva === 'calendario' && !podeVerCalendario()) ||
       (state.abaAtiva === 'correcoes' && !podeVerCorrecoes()) || (state.abaAtiva === 'normativas' && !podeVerNormativas()) ||
-      (state.abaAtiva === 'perfis' && !podeVerPerfis()) ||
+      (state.abaAtiva === 'perfis' && !podeVerPerfis()) || (state.abaAtiva === 'meus' && !podeVerMeusRegistros()) ||
       (state.abaAtiva === 'acompanhamento' && !podeVerAcompanhamento())) mudarAba('turmas');
 }
 
