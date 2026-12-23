@@ -991,6 +991,14 @@ input.inline-input.inline-input--meta { width: 140px; } /* cabe "125.820,5" */
 /* ── CALENDÁRIO PREVISÃO (planilha) ─────────────────────── */
 /* Largura toda e margens iguais: ver "Telas de planilha", junto da barra lateral. */
 .cal-notice { margin-bottom: var(--space-3); }
+.cal-notice__texto { flex: 1 1 260px; min-width: 0; }
+/* Aviso de várias linhas: o ícone fica no alto, junto da primeira. */
+.notices .cal-notice { align-items: flex-start; }
+/* Comunicado das linhas incompletas: cada mês com o atalho e a lista do que falta. */
+.cal-incompletas__mes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--space-3); margin-top: var(--space-3); }
+.cal-incompletas { margin: var(--space-1) 0 0; padding-left: 1.2em; color: var(--ink); }
+.cal-incompletas li { margin: 4px 0; }
+.cal-incompletas__falta { display: block; font-weight: 600; color: var(--yellow); }
 /* Título com os selos de aviso ao lado; o clique abre "Pontos de atenção". */
 .cal-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .cal-head .hours-head__title { margin-bottom: 0; }
@@ -3726,12 +3734,22 @@ function lojasParaDividir() {
 const lojasPermitidasTurma = () => lojasNoAlcance(state.usuario);
 
 // Local "GERAL": turma com várias unidades ou fora delas, sem regional.
-// Registra quem tem a permissão; só a abrangência GLOBAL enxerga. O
-// servidor confere de novo.
+// Registra quem tem a permissão; as abrangências GLOBAL e REGIONAL enxergam
+// (veRegistrosGeral_ em Rules.gs). O servidor confere de novo.
 const LOJA_GERAL = 'GERAL';
 const isRegistroGeral = registro => normStr(registro && registro.lojaId) === 'geral';
 const podeRegistrarGeral = () => pode('cadastraTurmaGeral');
-const veRegistrosGeral = () => isGlobal();
+const veRegistrosGeral = () => isGlobal() || abrangenciaDe(state.usuario) === ABRANGENCIA.REGIONAL;
+// Registro GERAL que a abrangência REGIONAL só enxerga: sem Editar ("Edita
+// turma (todas...)"), Excluir ("Exclui registro") nem Solicitar correção.
+// Turma GERAL dividida com unidade do alcance continua como antes. Os
+// caminhos de quem registrou não mudam. Mesma regra de registroAlteravelPor_
+// (Classes.gs).
+function registroSoConsulta(r) {
+  if (isGlobal() || !isRegistroGeral(r)) return false;
+  const ids = new Set(lojasNoAlcance(state.usuario).map(l => String(l.id)));
+  return !(r.divisao || []).some(p => ids.has(String(p.lojaId)));
+}
 // "Unidade" GERAL nas listas de lojas (painel de horas, filtros, calendário):
 // fora das regionais, sem colaboradores nem meta.
 const lojaGeral = () => ({ id: LOJA_GERAL, nome: LOJA_GERAL, regional: '', geral: true });
@@ -4155,7 +4173,7 @@ const correcaoParaMim = c => !!c && registroPertenceAoUsuario({ criadoPor: c.aut
 
 // Quem tem a permissão solicita correção do que enxerga e não registrou, dentro do prazo para solicitar.
 function podeSolicitarCorrecao(r) {
-  return pode('solicitaCorrecao') && !registroComCorrecao(r) && !registroPertenceAoUsuario(r) && dentroDoPrazo(r.prazoSolicitacao);
+  return pode('solicitaCorrecao') && !registroSoConsulta(r) && !registroComCorrecao(r) && !registroPertenceAoUsuario(r) && dentroDoPrazo(r.prazoSolicitacao);
 }
 
 // Quem registrou atende a correção aberta dentro do prazo de correção.
@@ -5030,7 +5048,7 @@ function atualizarFiltrosExtrasTurmas() {
   if (unidades) {
     // Unidades do alcance (GLOBAL todas, REGIONAL as da regional, LOCAL as
     // vinculadas), separadas por regional (A-Z); dentro de cada uma, a ordem
-    // de rótulos do restante da plataforma. Sem regional e GERAL (só GLOBAL)
+    // de rótulos do restante da plataforma. Sem regional e GERAL (GLOBAL e REGIONAL)
     // vão para o fim, como no campo Loja da nova turma.
     const itens = lojasNoAlcance(state.usuario).map(loja => {
       const regional = String(loja.regional || '').trim();
@@ -5179,15 +5197,17 @@ function renderCartaoRegistro(r, opcoes) {
   const botao = (acao, iconeNome, texto, dados = `data-id="${esc(r.idAplicacao)}" data-aba="${esc(r._aba)}"`) =>
     `<button type="button" class="btn btn--ghost btn--sm" data-action="${acao}" ${dados}>${icone(iconeNome, 'icon--sm')}${texto}</button>`;
   const corrige = podeAtenderCorrecao(r);
+  // GERAL visto pela abrangência REGIONAL: as ações pela permissão ficam de fora (registroSoConsulta).
+  const soConsulta = registroSoConsulta(r);
   const botoes = [];
-  if (pode('editaTurmaCompleta')) {
+  if (pode('editaTurmaCompleta') && !soConsulta) {
     botoes.push(botao('editar-turma', 'edit', 'Editar'));
   } else if (!certificacao && corrige) {
     botoes.push(botao('corrigir-turma', 'edit', 'Corrigir'));
   } else if (podeEditarComoAutor(r)) {
     botoes.push(botao('editar-minha-turma', 'edit', 'Editar'));
   }
-  if (pode('excluiRegistro') || (certificacao && corrige)) {
+  if ((pode('excluiRegistro') && !soConsulta) || (certificacao && corrige)) {
     botoes.push(botao('excluir-turma', 'trash', 'Excluir'));
   }
   if (podeSolicitarCorrecao(r)) botoes.push(botao('solicitar-correcao', 'warning', 'Solicitar correção'));
@@ -5825,6 +5845,8 @@ function prepararCertificacao(tema) {
   preencherDuracao('cert_dur_h', 'cert_dur_m', 0);
   if (tema) selecionarNoAutocomplete(container, tema);
   preencherSelectLojas($('cert_loja'), lojasPermitidasCertificacao());
+  // GERAL, como na turma: só com "Cadastra/divide turma na categoria GERAL".
+  adicionarOpcoesGeral($('cert_loja'));
   aplicarModoCertificacao();
 }
 
@@ -6178,12 +6200,15 @@ function abrirEdicaoCertificacao(r, autor) {
   definirDicaAutocomplete(container, 'Certificação já cadastrada (' + r.idTreinamento + ').', 'ok');
   $('ecert_colaborador').value = r.nomeColaborador || '';
 
-  // A loja atual pode estar fora do alcance de quem edita hoje: continua na lista.
+  // A loja atual pode estar fora do alcance de quem edita hoje: continua na
+  // lista. GERAL entra para quem tem a permissão (adicionarOpcoesGeral).
   const loja = $('ecert_loja');
   preencherSelectLojas(loja, lojasNoAlcance(state.usuario));
+  adicionarOpcoesGeral(loja);
   if (![...loja.options].some(o => o.value === String(r.lojaId))) {
     const atual = lojaPorId(r.lojaId);
-    loja.insertAdjacentHTML('afterbegin', `<option value="${esc(r.lojaId)}">${esc(atual ? rotuloLoja(atual) : r.nomeLoja || r.lojaId)}</option>`);
+    const rotulo = isRegistroGeral(r) ? LOJA_GERAL : atual ? rotuloLoja(atual) : r.nomeLoja || r.lojaId;
+    loja.insertAdjacentHTML('afterbegin', `<option value="${esc(r.lojaId)}">${esc(rotulo)}</option>`);
     loja.disabled = false;
   }
   loja.value = String(r.lojaId);
@@ -7061,7 +7086,7 @@ acoes['remover-correcao'] = el => {
 // quem registrou tem "Acesso a correções" (registroComHorasSuspensas em
 // app_rules); o painel informa quantos ficaram de fora. Vencido o prazo de
 // correção, as horas dele somam na categoria GERAL (registroComHorasNaGeral),
-// que só a abrangência GLOBAL vê; o painel da unidade avisa a saída.
+// que as abrangências GLOBAL e REGIONAL veem; o painel da unidade avisa a saída.
 // "Baixar Excel" (só abrangência GLOBAL) leva o que está em tela com os
 // filtros do momento (seção BAIXAR EXCEL).
 // ============================================================
@@ -7280,7 +7305,7 @@ function somaInformada(valores) {
 // ── ESCOPO: LOJAS E RESPONSÁVEIS ────────────────────────────
 // Mesma visibilidade dos registros: tudo (global), a regional ou as lojas da pessoa.
 // Registros GERAL entram como uma "unidade" à parte, fora das regionais e
-// sem colaboradores nem meta (só para a abrangência GLOBAL).
+// sem colaboradores nem meta (para as abrangências GLOBAL e REGIONAL: veRegistrosGeral).
 function lojasDoPainelHoras() {
   return lojasPermitidasTurma().slice().sort(compararLojas).concat(veRegistrosGeral() ? [lojaGeral()] : []);
 }
@@ -8345,7 +8370,8 @@ function descricaoEscopo({ lojasEscopo, responsavel }, periodo) {
   if (lojasEscopo.length === 1) partes.push(rotuloLoja(lojasEscopo[0]));
   else if (responsavel) partes.push(rotuloAgrupamento() + ' ' + nomeCurto(responsavel.nome) + ' (' + plural(lojasEscopo.length, 'unidade', 'unidades') + ')');
   else if (filtroHoras.regional) partes.push('Regional ' + filtroHoras.regional);
-  else partes.push(isGlobal() ? 'Todas as unidades' : 'Sua localidade (' + plural(lojasEscopo.length, 'unidade', 'unidades') + ')');
+  // GERAL (da abrangência REGIONAL) não conta como unidade da localidade.
+  else partes.push(isGlobal() ? 'Todas as unidades' : 'Sua localidade (' + plural(lojasEscopo.filter(l => !ehGeral(l)).length, 'unidade', 'unidades') + ')');
   if (filtroHoras.tiposOcultos.size) {
     const tipos = TIPOS_TURMA.filter(t => !filtroHoras.tiposOcultos.has(t));
     partes.push(tipos.length ? 'Tipos: ' + tipos.join(', ') : 'Nenhum tipo selecionado');
@@ -8737,6 +8763,9 @@ on('change', '[data-meta-mes]', campo => {
 // Excluir depende de "Exclui horas previstas geral/próprias" e da janela do
 // mês (linhaExcluivel): a lixeira aparece também na Visão geral, nas linhas
 // que a pessoa exclui.
+// Linha incompleta (falta campo obrigatório) só aparece no Cadastro de quem
+// a incluiu, até o fim do prazo do mês; depois sai do calendário. Um
+// comunicado lista o que falta em cada uma (avisoIncompletas).
 // Os avisos ficam em selos ao lado do título; clicar abre os detalhes.
 // A Visão geral também se vê em formato de calendário (com os mesmos filtros
 // da planilha): o clique num dia mostra ao lado o que está previsto nele,
@@ -8799,7 +8828,7 @@ const CALENDARIO_INICIAL = () => Object.assign(FILTROS_CALENDARIO(), {
   mes: '', visao: 'geral', formato: 'planilha', dia: '', linhas: [], proximoRascunho: 1,
   ordem: { coluna: '', desc: false },
   resumoAbertos: new Set(), avisos: [],
-  sujas: new Set(), filas: new Map(), pausas: new Map(), renderPendente: false,
+  sujas: new Set(), filas: new Map(), pausas: new Map(), renderPendente: false, comunicadoConferido: false,
   resumo: null, porDia: new Map(), opcoesUnidade: ''
 });
 const cal = CALENDARIO_INICIAL();
@@ -9045,6 +9074,8 @@ const visaoCalendario = () => (podePreverHoras() ? cal.visao : 'geral');
 on('click', '[data-cal-visao]', el => {
   cal.visao = el.dataset.calVisao;
   Object.assign(cal, { filtroRegional: '', filtroLoja: '' });
+  // A Visão geral não tem linhas incompletas (linhaNaVisao).
+  if (cal.filtroStatus === STATUS_CALENDARIO.INCOMPLETO) cal.filtroStatus = '';
   renderCalendario();
 });
 
@@ -9089,8 +9120,10 @@ acoes['cal-limpar-filtros'] = () => {
 // ── CABEÇALHO E FERRAMENTAS ─────────────────────────────────
 // Cada aviso: { tipo (success, info ou warning), icone, curto (texto do selo
 // ao lado do título) e html (texto completo, já escapado, mostrado na
-// janela "Pontos de atenção") }.
-const avisoCalendario = (tipo, iconeNome, html) => `<div class="alert alert--${tipo} cal-notice" role="note">${icone(iconeNome)}<span>${html}</span></div>`;
+// janela "Pontos de atenção"); opcionais: dica (texto curto ao passar o
+// mouse no selo, no lugar do html inteiro) e chave }.
+// O texto vai num div: o comunicado das linhas incompletas tem lista e blocos.
+const avisoCalendario = (tipo, iconeNome, html) => `<div class="alert alert--${tipo} cal-notice" role="note">${icone(iconeNome)}<div class="cal-notice__texto">${html}</div></div>`;
 const TOM_AVISO_CALENDARIO = Object.freeze({ success: 'tone-green', info: 'tone-blue', warning: 'tone-yellow' });
 const novoAviso = (tipo, iconeNome, curto, html) => ({ tipo, icone: iconeNome, curto, html });
 
@@ -9115,7 +9148,8 @@ function avisoJanelaCalendario(mes, editavel, geral) {
   const hoje = somenteData(new Date());
   const nome = rotuloMes(mes).toLowerCase();
   const relaciona = podeRelacionarTemas() ? ' Os temas sem vínculo de qualquer unidade você associa aqui, em <strong>Associar temas</strong>, sem prazo.' : '';
-  const salvar = 'Cada linha é salva sozinha quando você sai dela. Campos com * são obrigatórios: sem eles a linha fica "Incompleto" e as horas não contam.';
+  const salvar = 'Cada linha é salva sozinha quando você sai dela. Campos com * são obrigatórios: sem eles a linha fica "Incompleto", não aparece na Visão geral e as horas não contam' +
+    (livre ? '.' : '; no fim do prazo, a linha que continuar incompleta é removida do calendário.');
   if (!podePreverHoras()) {
     return novoAviso('info', 'info', relaciona ? 'Associa temas' : 'Só visualização',
       `Seu perfil ${relaciona ? 'não preenche' : 'só visualiza'} o calendário.${livre ? '' : ` O preenchimento de ${esc(nome)} vai de ${dataBR(janela.inicio)} a ${dataBR(janela.fim)}.`}${relaciona}`);
@@ -9149,9 +9183,57 @@ function avisoSemVinculo(linhasMes) {
     Sem o vínculo, o status não é calculado pelas turmas registradas: confira à mão se as horas foram atingidas${prazo}.`);
 }
 
+// Linhas gravadas que a pessoa incluiu, ainda incompletas, de qualquer mês
+// com o prazo aberto (as de prazo encerrado já saíram do calendário).
+const minhaLinhaIncompleta = l => !!l.idLinha && l.noAlcance && registroPertenceAoUsuario(l) && !linhaCompleta(l) && calendarioAberto(l.mes);
+
+// Comunicado das linhas incompletas: o que falta em cada uma, o prazo e um
+// atalho para cada mês no Cadastro. Vale nas duas abas (a tela abre na
+// Visão geral, onde elas não aparecem) e abre sozinho uma vez ao entrar na
+// tela (abrirComunicadoIncompletas). chave: para achá-lo entre os avisos.
+function avisoIncompletas() {
+  if (!podePreverHoras()) return null;
+  const linhas = cal.linhas.filter(minhaLinhaIncompleta);
+  if (!linhas.length) return null;
+  const livre = modoJanelaCalendario() === MODO_CALENDARIO.LIVRE;
+  const item = l => `<li>${esc(rotuloLocalCalendario(l))} · ${nomeTemaLinha(l) ? esc(nomeTemaLinha(l)) : '<em>sem tema</em>'}${l.data ? ' · ' + esc(dataISOParaBR(l.data)) : ''}
+    <span class="cal-incompletas__falta">Falta: ${esc(camposFaltando(l).map(c => c.titulo).join(', '))}</span></li>`;
+  const porMes = [...new Set(linhas.map(l => l.mes))].sort().map(mes => `
+    <div class="cal-incompletas__mes">
+      <span><strong>${esc(rotuloMes(mes))}</strong>${livre ? '' : ` · completar até ${dataBR(janelaCalendario(mes).fim)}`}</span>
+      <button type="button" class="link-btn" data-action="cal-ver-incompletas" data-mes="${esc(mes)}">Completar no Cadastro</button>
+    </div>
+    <ul class="cal-incompletas">${linhas.filter(l => l.mes === mes).sort(ordemCalendario).map(item).join('')}</ul>`).join('');
+  const n = linhas.length;
+  const aviso = novoAviso('warning', 'warning', plural(n, 'incompleta', 'incompletas'),
+    `<strong>Você tem ${esc(plural(n, 'linha incompleta', 'linhas incompletas'))} no Cadastro.</strong>
+    Enquanto ${n === 1 ? 'estiver incompleta, ela não aparece' : 'estiverem incompletas, elas não aparecem'} na Visão geral e as horas não contam.
+    ${livre ? '' : `<strong>No fim do prazo, ${n === 1 ? 'se continuar incompleta, ela será removida' : 'as que continuarem incompletas serão removidas'} do calendário.</strong>`}
+    ${porMes}`);
+  aviso.dica = `${plural(n, 'linha incompleta', 'linhas incompletas')} no Cadastro: não ${n === 1 ? 'aparece' : 'aparecem'} na Visão geral e não ${n === 1 ? 'conta' : 'contam'}. Clique para ver o que falta.`;
+  aviso.chave = 'incompletas';
+  return aviso;
+}
+
 // Na Visão geral, o aviso de "sem vínculo" só para quem pode associar.
 function avisosCalendario(linhasMes, editavel, geral) {
-  return [avisoJanelaCalendario(cal.mes, editavel, geral), geral && !podeRelacionarTemas() ? null : avisoSemVinculo(linhasMes)].filter(Boolean);
+  return [avisoIncompletas(), avisoJanelaCalendario(cal.mes, editavel, geral), geral && !podeRelacionarTemas() ? null : avisoSemVinculo(linhasMes)].filter(Boolean);
+}
+
+// O atalho do comunicado: o mês no Cadastro, só com as linhas incompletas.
+acoes['cal-ver-incompletas'] = el => {
+  fecharModal('dlgCalAvisos');
+  Object.assign(cal, FILTROS_CALENDARIO(), { visao: 'cadastro', mes: el.dataset.mes, filtroStatus: STATUS_CALENDARIO.INCOMPLETO });
+  renderCalendario();
+};
+
+// Na primeira vez que a tela aparece na sessão, o comunicado abre sozinho se
+// a pessoa tem linhas incompletas. Só nessa vez: uma linha que fica
+// incompleta enquanto ela preenche não interrompe com a janela.
+function abrirComunicadoIncompletas() {
+  if (cal.comunicadoConferido || state.abaAtiva !== 'calendario') return;
+  cal.comunicadoConferido = true;
+  if (cal.avisos.some(a => a.chave === 'incompletas') && !document.querySelector('dialog[open]')) acoes['cal-avisos']();
 }
 
 // Texto do aviso sem as marcações, para a dica ao passar o mouse.
@@ -9167,7 +9249,7 @@ function textoDoAviso(html) {
 function htmlSelosAvisos(avisos, acao = 'cal-avisos') {
   if (!avisos.length) return '';
   return `<div class="cal-alerts" role="group" aria-label="Pontos de atenção">${avisos.map(a =>
-    `<button type="button" class="cal-alert ${TOM_AVISO_CALENDARIO[a.tipo]}" data-action="${acao}" title="${esc(textoDoAviso(a.html))}"
+    `<button type="button" class="cal-alert ${TOM_AVISO_CALENDARIO[a.tipo]}" data-action="${acao}" title="${esc(a.dica || textoDoAviso(a.html))}"
       aria-haspopup="dialog">${icone(a.icone, 'icon--sm')}${esc(a.curto)}</button>`).join('')}</div>`;
 }
 
@@ -9233,7 +9315,7 @@ function htmlFerramentasCalendario(linhasMes, editavel, geral) {
       ${lojasDoMes.length > 1 ? filtro('Unidade', 'filtroLoja', lojasDoMes, 'Todas') : ''}
       ${filtro('Tipo', 'filtroTipo', TIPOS_TURMA.map(t => [t, t]))}
       ${filtro('Modalidade', 'filtroModalidade', ORDEM_MODALIDADES.map(m => [m, m]), 'Todas')}
-      ${filtro('Status', 'filtroStatus', ORDEM_STATUS_CALENDARIO.map(s => [s, ROTULOS_STATUS_CALENDARIO[s]]))}
+      ${filtro('Status', 'filtroStatus', ORDEM_STATUS_CALENDARIO.filter(s => !geral || s !== STATUS_CALENDARIO.INCOMPLETO).map(s => [s, ROTULOS_STATUS_CALENDARIO[s]]))}
       ${filtrosAtivosCalendario() ? `<button type="button" class="link-btn" data-action="cal-limpar-filtros">Limpar filtros</button>` : ''}
     </div>`;
 }
@@ -9552,9 +9634,12 @@ function filtrarLinhasCalendario(linhasMes) {
     (!q || [nomeTemaLinha(l), l.idTreinamento, l.facilitador, rotuloLocalCalendario(l)].some(v => normStr(v).includes(q)))));
 }
 
-// Visão geral: todas as linhas gravadas. Cadastro: as que a pessoa incluiu
-// (e ainda estão no alcance do perfil) e os rascunhos ainda sem idLinha.
-const linhaNaVisao = (l, geral) => (geral ? !!l.idLinha : !l.idLinha || (l.noAlcance && registroPertenceAoUsuario(l)));
+// Visão geral: todas as linhas gravadas e completas. Cadastro: as que a
+// pessoa incluiu (e ainda estão no alcance do perfil) e os rascunhos ainda
+// sem idLinha; as incompletas, só enquanto o prazo do mês está aberto (mesma
+// regra de linhaCalendarioVisivel_ em Calendario.gs).
+const linhaNaVisao = (l, geral) => (geral ? !!l.idLinha && linhaCompleta(l)
+  : !l.idLinha || (l.noAlcance && registroPertenceAoUsuario(l) && (linhaCompleta(l) || calendarioAberto(l.mes))));
 
 // Linhas na ordem em que foram criadas (rascunhos no fim). A chave compara
 // os números como números: "novo-2" vem antes de "novo-10".
@@ -9601,6 +9686,7 @@ function renderCalendario() {
     ${htmlFerramentasCalendario(linhasMes, editavel, geral)}
     ${emCalendario ? htmlMesCalendario(linhas, cal.mes) : htmlPlanilha(linhas, editavel, cal.mes, linhasMes.some(l => l.idLinha && linhaExcluivel(l)), resumo)}
     ${htmlResumoCalendario(resumo, geral)}`;
+  abrirComunicadoIncompletas();
   if (emCalendario) {
     const dia = diaFocado && container.querySelector(`[data-cal-dia="${CSS.escape(diaFocado)}"]`);
     if (dia) dia.focus();
