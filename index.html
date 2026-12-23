@@ -5853,15 +5853,24 @@ function aplicarModoCertificacao() {
   $('cert_colaborador_campo').hidden = !multiplo;
   $('certModoUnico').hidden = multiplo;
   $('certModoMultiplo').hidden = !multiplo;
-  $('cert_loja_hint').textContent = multiplo
-    ? 'Todos os certificados deste cadastro serão vinculados a esta loja.'
-    : 'Todos os colaboradores deste cadastro devem ser da mesma loja. Para outra loja, faça um novo cadastro.';
+  atualizarDicaLojaCertificacao();
   if (multiplo) return sincronizarBlocos($('certCertificados'), quantidadeCampo('cert_qtd_por_pessoa'), blocoCertificado);
   const quantidade = quantidadeCampo('cert_qtd_pessoas');
   sincronizarBlocos($('certPessoas'), quantidade, blocoPessoa);
   $('certPessoas').querySelector('[data-action="cert-data-todos"]').hidden = quantidade < 2;
 }
 
+// GERAL já é a "loja" do cadastro: colaboradores sem loja específica.
+function atualizarDicaLojaCertificacao() {
+  const multiplo = certModoMultiplo();
+  $('cert_loja_hint').textContent = $('cert_loja').value === LOJA_GERAL
+    ? (multiplo ? 'Colaborador sem loja específica.' : 'Colaboradores sem loja específica.') + ' Não é preciso informar outra loja.'
+    : multiplo
+      ? 'Todos os certificados deste cadastro serão vinculados a esta loja.'
+      : 'Todos os colaboradores deste cadastro devem ser da mesma loja. Para outra loja, faça um novo cadastro.';
+}
+
+on('change', '#cert_loja', atualizarDicaLojaCertificacao);
 on('input', '#cert_qtd_por_pessoa', aplicarModoCertificacao);
 on('input', '#cert_qtd_pessoas', aplicarModoCertificacao);
 
